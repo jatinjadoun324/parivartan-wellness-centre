@@ -1,0 +1,683 @@
+# PARIVARTAN — Relational Database Schema
+
+> **Status:** Draft v1.0 — Design blueprint prior to writing versioned SQL migrations in `supabase/migrations/`.  
+> **Engine:** PostgreSQL (Supabase) with strict Row-Level Security (RLS) enabled on every table.
+
+---
+
+## 1. Design Conventions
+
+- **Primary Keys:** `UUID` via `gen_random_uuid()` (except `profiles.id`, which equals `auth.users.id`).
+- **Timestamps:** `TIMESTAMPTZ` stored in UTC (`created_at DEFAULT now()`, `updated_at` maintained by trigger).
+- **Money:** Stored strictly as **`BIGINT` minor currency units** (`amount_minor`, e.g., paise/cents) + ISO-4217 `currency CHAR(3)` — never `FLOAT`/`DOUBLE`.
+- **Multi-Location Integrity:**
+  - `branches` exposes `UNIQUE (organization_id, id)`.
+  - Every branch-scoped table holds both `organization_id` and `branch_id` and enforces `FOREIGN KEY (organization_id, branch_id) REFERENCES branches (organization_id, id)`. This makes cross-organization branch references impossible at the database layer.
+- **Organization-Wide vs Branch-Specific Records:**
+  - Tables supporting both scopes (`membership_plans`, `events`, `exercise_library_items`, `healthy_recipes`, `reward_rules`, `notifications`) use nullable `branch_id` (`NULL` = org-wide, non-`NULL` = branch-specific).
+- **Append-Only Ledgers:** `membership_status_history`, `payments`, `payment_webhook_events`, `point_ledger`, and `audit_logs` prohibit `UPDATE`/`DELETE` via revoked grants and a guard trigger (`prevent_mutation()`). Corrections are recorded as offsetting entries (e.g., `refunds`, negative `point_ledger` rows).
+- **Soft Deletion vs Retention:** Operational/personal tables support lifecycle statuses and `deleted_at` where needed. Financial/audit records are retained per legal obligations (`OD-14`) and anonymized rather than purged during account deletion.
+- **Migrations:** Every schema change must be committed as a new numbered SQL file under `supabase/migrations/`. Never edit an already-applied migration.
+
+---
+
+## 2. Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    ORGANIZATIONS ||--o{ BRANCHES : "operates"
+    ORGANIZATIONS ||--o{ PROFILES : "contains"
+    BRANCHES ||--o{ PROFILES : "home branch"
+    PROFILES ||--o{ USER_ROLE_ASSIGNMENTS : "has roles"
+    BRANCHES ||--o{ USER_ROLE_ASSIGNMENTS : "scopes"
+    PROFILES ||--o{ COACH_CUSTOMER_ASSIGNMENTS : "coach / customer"
+    PROFILES ||--o{ BRANCH_TRANSFERS : "transfers"
+
+    ORGANIZATIONS ||--o{ MEMBERSHIP_PLANS : "offers"
+    BRANCHES ||--o{ MEMBERSHIP_PLANS : "optional branch plan"
+    MEMBERSHIP_PLANS ||--o{ MEMBERSHIPS : "instantiates"
+    PROFILES ||--o{ MEMBERSHIPS : "holds"
+    MEMBERSHIPS ||--o{ MEMBERSHIP_STATUS_HISTORY : "logs transitions"
+    MEMBERSHIPS ||--o{ PAYMENT_ORDERS : "checkout intent"
+    PAYMENT_ORDERS ||--o| PAYMENTS : "settled by"
+    MEMBERSHIPS ||--o{ PAYMENTS : "paid via"
+    PAYMENTS ||--o{ REFUNDS : "refunded by"
+
+    PROFILES ||--o{ DAILY_WELLNESS_LOGS : "logs"
+    PROFILES ||--o{ FOOD_GALLERY_ENTRIES : "uploads private"
+    FOOD_GALLERY_ENTRIES ||--o{ COACH_FEEDBACK : "receives"
+    DAILY_WELLNESS_LOGS ||--o{ COACH_FEEDBACK : "receives"
+
+    BRANCHES ||--o{ CLUB_SESSIONS : "hosts"
+    CLUB_SESSIONS ||--o{ SESSION_BOOKINGS : "booked via"
+    PROFILES ||--o{ SESSION_BOOKINGS : "attends"
+
+    ORGANIZATIONS ||--o{ EVENTS : "hosts"
+    BRANCHES ||--o{ EVENTS : "optional branch event"
+    EVENTS ||--o{ EVENT_REGISTRATIONS : "registers"
+    PROFILES ||--o{ EVENT_REGISTRATIONS : "joins"
+
+    REWARD_RULES ||--o{ POINT_LEDGER : "awards"
+    PROFILES ||--o{ POINT_LEDGER : "earns/redeems"
+
+    PROFILES ||--o{ NOTIFICATIONS : "receives"
+    NOTIFICATIONS ||--o{ NOTIFICATION_DELIVERIES : "delivered via"
+    PROFILES ||--o{ DEVICE_TOKENS : "registers"
+    ORGANIZATIONS ||--o{ AUDIT_LOGS : "records"
+```
+
+---
+
+## 3. PostgreSQL Enums
+
+| Enum Name | Values |
+|---|---|
+| `app_role` | `'customer'`, `'coach'`, `'branch_admin'`, `'org_admin'`, `'org_owner'` |
+| `record_status` | `'active'`, `'inactive'`, `'archived'` |
+| `profile_status` | `'invited'`, `'active'`, `'suspended'`, `'pending_deletion'`, `'deleted'` |
+| `transfer_status` | `'requested'`, `'approved'`, `'completed'`, `'rejected'`, `'cancelled'` |
+| `membership_source` | `'manual_admin'`, `'online_purchase'`, `'renewal'` |
+| `membership_status` | `'pending_payment'`, `'active'`, `'expired'`, `'cancelled'`, `'paused'`, `'refunded'` |
+| `payment_order_status` | `'created'`, `'pending'`, `'paid'`, `'failed'`, `'expired'`, `'cancelled'` |
+| `payment_method` | `'online_gateway'`, `'cash'`, `'bank_transfer'`, `'upi_manual'`, `'card_pos'`, `'other_manual'` |
+| `payment_status` | `'captured'`, `'failed'`, `'partially_refunded'`, `'refunded'` |
+| `refund_status` | `'requested'`, `'approved'`, `'processing'`, `'completed'`, `'failed'`, `'rejected'` |
+| `webhook_processing_status` | `'received'`, `'processed'`, `'ignored_duplicate'`, `'failed'` |
+| `meal_type` | `'breakfast'`, `'lunch'`, `'dinner'`, `'snack'`, `'beverage'`, `'other'` |
+| `upload_status` | `'pending_upload'`, `'uploaded'`, `'validated'`, `'rejected'`, `'deleted'` |
+| `feedback_type` | `'food_entry'`, `'wellness_log'`, `'general'` |
+| `session_status` | `'draft'`, `'published'`, `'cancelled'`, `'completed'` |
+| `booking_status` | `'booked'`, `'waitlisted'`, `'cancelled'`, `'attended'`, `'no_show'` |
+| `event_type` | `'event'`, `'marathon'`, `'workshop'`, `'other'` |
+| `event_status` | `'draft'`, `'published'`, `'cancelled'`, `'completed'` |
+| `event_registration_status` | `'registered'`, `'waitlisted'`, `'cancelled'`, `'checked_in'`, `'completed'` |
+| `content_status` | `'draft'`, `'published'`, `'archived'` |
+| `exercise_category` | `'exercise'`, `'yoga'`, `'mobility'`, `'breathing'`, `'other'` |
+| `difficulty_level` | `'beginner'`, `'intermediate'`, `'advanced'` |
+| `notification_channel` | `'in_app'`, `'push'` |
+| `notification_status` | `'queued'`, `'sent'`, `'failed'`, `'read'` |
+| `deletion_request_status` | `'requested'`, `'in_review'`, `'scheduled'`, `'completed'`, `'cancelled'`, `'rejected'` |
+
+---
+
+## 4. Table Specifications
+
+### 4.1 Tenancy, Identity & Access
+
+#### `organizations`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | Single org at launch, future-ready |
+| `name` | `TEXT` | NOT NULL | Brand/legal name |
+| `slug` | `TEXT` | UNIQUE NOT NULL | URL-safe identifier |
+| `status` | `record_status` | NOT NULL DEFAULT `'active'` | |
+| `default_currency` | `CHAR(3)` | NOT NULL | Confirmed via `OD-01` |
+| `default_timezone` | `TEXT` | NOT NULL | e.g., IANA timezone string |
+| `settings_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | Non-secret org config |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `branches`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL FK → `organizations(id)` | |
+| `code` | `TEXT` | NOT NULL | Short branch code |
+| `name` | `TEXT` | NOT NULL | Display name |
+| `address_line1`, `address_line2`, `city`, `state`, `postal_code`, `country_code` | `TEXT` | NULLable except `city`, `country_code` | Physical location |
+| `timezone` | `TEXT` | NOT NULL | Branch-local session/log dates |
+| `phone` / `email` | `TEXT` | NULLable | Branch contact |
+| `status` | `record_status` | NOT NULL DEFAULT `'active'` | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+| **Constraints:** | `UNIQUE (organization_id, id)` · `UNIQUE (organization_id, code)` | | Enables composite FKs |
+
+#### `profiles`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK FK → `auth.users(id)` | Mirrors Supabase Auth user |
+| `organization_id` | `UUID` | NOT NULL FK → `organizations(id)` | |
+| `home_branch_id` | `UUID` | NULLable | Composite FK `(organization_id, home_branch_id)` → `branches` (NULL allowed for org-wide roles) |
+| `full_name` | `TEXT` | NOT NULL | |
+| `email` | `TEXT` | NULLable | Synced from Auth; unique per org where NOT NULL |
+| `phone` | `TEXT` | NULLable | Format validated (E.164) |
+| `avatar_storage_path` | `TEXT` | NULLable | Path in `avatars-private` |
+| `preferred_language` | `TEXT` | NOT NULL DEFAULT `'en'` | Localization (`OD-17`) |
+| `timezone` | `TEXT` | NULLable | Falls back to branch/org |
+| `status` | `profile_status` | NOT NULL DEFAULT `'active'` | |
+| `deletion_requested_at` | `TIMESTAMPTZ` | NULLable | Set during deletion flow |
+| `deleted_at` | `TIMESTAMPTZ` | NULLable | Anonymization timestamp |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `user_role_assignments`
+Single source of truth for RBAC and location scoping. Never read roles from JWT `user_metadata`.
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL FK → `organizations(id)` | |
+| `user_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `role` | `app_role` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | Composite FK `(organization_id, branch_id)` → `branches` |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `granted_by` | `UUID` | NULLable FK → `profiles(id)` | NULL for initial bootstrap |
+| `granted_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `revoked_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| `revoked_at` | `TIMESTAMPTZ` | NULLable | |
+| `reason` | `TEXT` | NULLable | Audit note |
+| **CHECK Constraint:** | `role IN ('org_owner','org_admin') AND branch_id IS NULL` OR `role IN ('branch_admin','coach','customer') AND branch_id IS NOT NULL` | | Prevents malformed scope |
+| **Partial Unique Indexes:** | Unique active `(user_id, organization_id, role)` WHERE `branch_id IS NULL AND is_active`; unique active `(user_id, organization_id, role, branch_id)` WHERE `branch_id IS NOT NULL AND is_active` | | Prevents duplicate grants |
+
+#### `coach_customer_assignments`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `coach_id` | `UUID` | NOT NULL FK → `profiles(id)` | Must hold active `coach` role for branch |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | Must hold active `customer` role for branch |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `assigned_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `assigned_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `unassigned_at` | `TIMESTAMPTZ` | NULLable | |
+| `unassigned_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| **Indexes:** | Partial unique active `(coach_id, customer_id)` WHERE `is_active`; index `(organization_id, branch_id, coach_id)` WHERE `is_active` | | Fast RLS lookup |
+
+#### `branch_transfers`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `from_branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `to_branch_id` | `UUID` | NOT NULL | Composite FK → `branches`; `CHECK (from_branch_id <> to_branch_id)` |
+| `status` | `transfer_status` | NOT NULL DEFAULT `'requested'` | |
+| `effective_at` | `TIMESTAMPTZ` | NULLable | |
+| `reason` | `TEXT` | NULLable | |
+| `requested_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `approved_by` | `UUID` | NULLable FK → `profiles(id)` | Policy per `OD-05` |
+| `decided_at` | `TIMESTAMPTZ` | NULLable | |
+| `completed_at` | `TIMESTAMPTZ` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `user_consents`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `user_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `consent_type` | `TEXT` | NOT NULL | e.g., `terms`, `privacy_policy`, `health_data`, `food_gallery_coach_access` |
+| `document_version` | `TEXT` | NOT NULL | |
+| `granted` | `BOOLEAN` | NOT NULL | |
+| `granted_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `revoked_at` | `TIMESTAMPTZ` | NULLable | |
+| `metadata_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | Locale, acceptance channel |
+
+#### `account_deletion_requests`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `user_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `status` | `deletion_request_status` | NOT NULL DEFAULT `'requested'` | |
+| `reason` | `TEXT` | NULLable | |
+| `requested_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `scheduled_purge_at` | `TIMESTAMPTZ` | NULLable | Grace window per `OD-14` |
+| `reviewed_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| `completed_at` | `TIMESTAMPTZ` | NULLable | |
+| `completion_notes` | `TEXT` | NULLable | No PII retained |
+
+---
+
+### 4.2 Memberships & Payments
+
+#### `membership_plans`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | `NULL` = org-wide; non-`NULL` = branch-specific |
+| `code` | `TEXT` | NOT NULL | Unique within org |
+| `name` | `TEXT` | NOT NULL | |
+| `description` | `TEXT` | NULLable | |
+| `duration_days` | `INTEGER` | NOT NULL `CHECK (duration_days > 0)` | |
+| `price_minor` | `BIGINT` | NOT NULL `CHECK (price_minor >= 0)` | Minor units (e.g., paise) |
+| `currency` | `CHAR(3)` | NOT NULL | `OD-01` |
+| `is_online_purchasable` | `BOOLEAN` | NOT NULL DEFAULT `false` | |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `metadata_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | Plan inclusions (pending `OD-02`) |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `memberships`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` (branch at enrollment) |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `plan_id` | `UUID` | NOT NULL FK → `membership_plans(id)` | |
+| `plan_name_snapshot` | `TEXT` | NOT NULL | Immutable snapshot for history |
+| `price_minor_snapshot` | `BIGINT` | NOT NULL `CHECK (price_minor_snapshot >= 0)` | |
+| `currency_snapshot` | `CHAR(3)` | NOT NULL | |
+| `source` | `membership_source` | NOT NULL | `manual_admin` / `online_purchase` / `renewal` |
+| `status` | `membership_status` | NOT NULL | |
+| `starts_at` | `TIMESTAMPTZ` | NOT NULL | |
+| `ends_at` | `TIMESTAMPTZ` | NOT NULL `CHECK (ends_at > starts_at)` | |
+| `renewed_from_membership_id` | `UUID` | NULLable FK → `memberships(id)` | Renewal lineage |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | Customer or admin |
+| `notes` | `TEXT` | NULLable | Admin notes |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+| **Indexes:** | `(organization_id, branch_id, status, ends_at)` · `(customer_id, status)` · expiry sweep index `(status, ends_at) WHERE status = 'active'` | | |
+
+#### `membership_status_history` *(Append-Only)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `membership_id` | `UUID` | NOT NULL FK → `memberships(id)` | |
+| `from_status` | `membership_status` | NULLable | `NULL` on initial creation |
+| `to_status` | `membership_status` | NOT NULL | |
+| `change_source` | `TEXT` | NOT NULL | e.g., `admin_manual`, `payment_webhook`, `expiry_job`, `refund` |
+| `reason` | `TEXT` | NULLable | |
+| `changed_by` | `UUID` | NULLable FK → `profiles(id)` | `NULL` for system jobs |
+| `metadata_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+#### `payment_orders`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `membership_id` | `UUID` | NOT NULL FK → `memberships(id)` | Linked `pending_payment` row |
+| `idempotency_key` | `TEXT` | NOT NULL UNIQUE | Prevents duplicate orders |
+| `provider` | `TEXT` | NOT NULL | Gateway adapter key (`OD-01`) |
+| `provider_order_id` | `TEXT` | NULLable UNIQUE | Returned by gateway |
+| `amount_minor` | `BIGINT` | NOT NULL `CHECK (amount_minor > 0)` | Authoritative server amount |
+| `currency` | `CHAR(3)` | NOT NULL | |
+| `status` | `payment_order_status` | NOT NULL DEFAULT `'created'` | |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | |
+| `failure_reason` | `TEXT` | NULLable | Sanitized message |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `payments` *(Append-Only Ledger — status transitions only via controlled trigger/reconciliation)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Original branch preserved for accounting |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `membership_id` | `UUID` | NOT NULL FK → `memberships(id)` | |
+| `payment_order_id` | `UUID` | NULLable FK → `payment_orders(id)` | NULL for manual admin payments |
+| `receipt_number` | `TEXT` | NOT NULL UNIQUE | Server-generated sequential/formatted receipt (`OD-01`) |
+| `method` | `payment_method` | NOT NULL | |
+| `provider` | `TEXT` | NULLable | Gateway key for online payments |
+| `provider_payment_id` | `TEXT` | NULLable UNIQUE | Prevents double-booking webhook |
+| `external_reference` | `TEXT` | NULLable | Manual UPI/bank ref |
+| `amount_minor` | `BIGINT` | NOT NULL `CHECK (amount_minor >= 0)` | |
+| `currency` | `CHAR(3)` | NOT NULL | |
+| `status` | `payment_status` | NOT NULL DEFAULT `'captured'` | |
+| `receipt_storage_path` | `TEXT` | NULLable | Path in `receipts-private` |
+| `verified_at` | `TIMESTAMPTZ` | NOT NULL | Server verification timestamp |
+| `verified_by` | `UUID` | NULLable FK → `profiles(id)` | Admin for manual; NULL for verified webhook |
+| `notes` | `TEXT` | NULLable | |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+#### `payment_webhook_events` *(Append-Only Inbox — Edge Function Only, No Client Access)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `provider` | `TEXT` | NOT NULL | |
+| `provider_event_id` | `TEXT` | NOT NULL | |
+| `event_type` | `TEXT` | NOT NULL | |
+| `signature_valid` | `BOOLEAN` | NOT NULL | Always logged, invalid rejected |
+| `processing_status` | `webhook_processing_status` | NOT NULL | |
+| `payload_jsonb` | `JSONB` | NOT NULL | Redacted of sensitive card tokens if any |
+| `error_message` | `TEXT` | NULLable | |
+| `received_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `processed_at` | `TIMESTAMPTZ` | NULLable | |
+| **Constraint:** | `UNIQUE (provider, provider_event_id)` | | Idempotent ingestion |
+
+#### `refunds`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Matches original payment branch |
+| `payment_id` | `UUID` | NOT NULL FK → `payments(id)` | |
+| `membership_id` | `UUID` | NOT NULL FK → `memberships(id)` | |
+| `amount_minor` | `BIGINT` | NOT NULL `CHECK (amount_minor > 0)` | Sum of completed refunds ≤ payment amount (enforced by trigger/txn) |
+| `currency` | `CHAR(3)` | NOT NULL | |
+| `status` | `refund_status` | NOT NULL DEFAULT `'requested'` | |
+| `provider_refund_id` | `TEXT` | NULLable UNIQUE | For gateway refunds |
+| `reason` | `TEXT` | NOT NULL | |
+| `requested_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `approved_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| `processed_at` | `TIMESTAMPTZ` | NULLable | |
+| `failure_reason` | `TEXT` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+---
+
+### 4.3 Daily Wellness Tracker, Private Food Gallery & Coach Feedback
+
+#### `daily_wellness_logs`
+Exact trackable metrics/units remain configurable pending `OD-08`.
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `log_date` | `DATE` | NOT NULL | Customer/branch local date |
+| `metrics_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | Schema-validated fields pending `OD-08` (e.g., water, sleep, mood, energy, steps, weight) |
+| `notes` | `TEXT` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+| **Constraint:** | `UNIQUE (customer_id, log_date)` | | One canonical entry per day |
+
+> Note: Once `OD-08` locks exact core metrics, promote frequently queried numeric KPIs (e.g., `weight_kg`, `water_ml`, `sleep_minutes`, `steps`) into typed columns for fast aggregation and indexing.
+
+#### `food_gallery_entries`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `meal_type` | `meal_type` | NOT NULL DEFAULT `'other'` | |
+| `logged_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `caption` | `TEXT` | NULLable | |
+| `storage_bucket` | `TEXT` | NOT NULL DEFAULT `'food-gallery-private'` | CHECK `= 'food-gallery-private'` |
+| `storage_path` | `TEXT` | NOT NULL UNIQUE | Randomized UUID path |
+| `declared_mime_type` | `TEXT` | NOT NULL | |
+| `verified_mime_type` | `TEXT` | NULLable | Set by `media-finalize-upload` |
+| `file_size_bytes` | `BIGINT` | NULLable `CHECK (file_size_bytes > 0)` | Verified server-side |
+| `sha256_checksum` | `TEXT` | NULLable | Integrity verification |
+| `upload_status` | `upload_status` | NOT NULL DEFAULT `'pending_upload'` | |
+| `rejection_reason` | `TEXT` | NULLable | |
+| `deleted_at` | `TIMESTAMPTZ` | NULLable | Triggers storage object purge |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `coach_feedback`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `coach_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `feedback_type` | `feedback_type` | NOT NULL | |
+| `food_entry_id` | `UUID` | NULLable FK → `food_gallery_entries(id)` | |
+| `wellness_log_id` | `UUID` | NULLable FK → `daily_wellness_logs(id)` | |
+| `message` | `TEXT` | NOT NULL `CHECK (char_length(trim(message)) > 0)` | |
+| `read_at` | `TIMESTAMPTZ` | NULLable | Set by customer |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+| **CHECK Constraint:** | Links match `feedback_type` (`food_entry` requires `food_entry_id`, `wellness_log` requires `wellness_log_id`, `general` requires both NULL) | | Clean polymorphism |
+
+---
+
+### 4.4 Club Sessions & Events / Marathons
+
+#### `club_sessions`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `coach_id` | `UUID` | NULLable FK → `profiles(id)` | Assigned session coach |
+| `title` | `TEXT` | NOT NULL | |
+| `description` | `TEXT` | NULLable | |
+| `location_room` | `TEXT` | NULLable | Optional area within branch |
+| `starts_at` | `TIMESTAMPTZ` | NOT NULL | |
+| `ends_at` | `TIMESTAMPTZ` | NOT NULL `CHECK (ends_at > starts_at)` | |
+| `capacity` | `INTEGER` | NOT NULL `CHECK (capacity > 0)` | |
+| `booking_opens_at` | `TIMESTAMPTZ` | NULLable | |
+| `booking_closes_at` | `TIMESTAMPTZ` | NULLable | |
+| `cancellation_deadline_at` | `TIMESTAMPTZ` | NULLable | Policy per `OD-12` |
+| `status` | `session_status` | NOT NULL DEFAULT `'draft'` | |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `session_bookings`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `session_id` | `UUID` | NOT NULL FK → `club_sessions(id)` | |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `status` | `booking_status` | NOT NULL | |
+| `booked_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `cancelled_at` | `TIMESTAMPTZ` | NULLable | |
+| `checked_in_at` | `TIMESTAMPTZ` | NULLable | |
+| `checked_in_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| **Constraint:** | Partial unique `(session_id, customer_id)` WHERE `status IN ('booked','waitlisted','attended')` | | Prevents duplicate active booking |
+
+#### `events`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | `NULL` = org-wide event; non-`NULL` = branch-specific |
+| `event_type` | `event_type` | NOT NULL DEFAULT `'event'` | Includes `marathon` |
+| `title` | `TEXT` | NOT NULL | |
+| `description` | `TEXT` | NULLable | |
+| `location_text` | `TEXT` | NULLable | Venue/route description |
+| `starts_at` | `TIMESTAMPTZ` | NOT NULL | |
+| `ends_at` | `TIMESTAMPTZ` | NOT NULL `CHECK (ends_at > starts_at)` | |
+| `registration_opens_at` | `TIMESTAMPTZ` | NULLable | |
+| `registration_closes_at` | `TIMESTAMPTZ` | NULLable | |
+| `capacity` | `INTEGER` | NULLable `CHECK (capacity IS NULL OR capacity > 0)` | NULL = unlimited |
+| `is_paid` | `BOOLEAN` | NOT NULL DEFAULT `false` | Deferred per `OD-11` |
+| `cover_storage_path` | `TEXT` | NULLable | Path in `content-media-private` |
+| `status` | `event_status` | NOT NULL DEFAULT `'draft'` | |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `event_registrations`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `event_id` | `UUID` | NOT NULL FK → `events(id)` | |
+| `branch_id` | `UUID` | NOT NULL | Customer's branch at registration |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `status` | `event_registration_status` | NOT NULL | |
+| `registered_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `cancelled_at` | `TIMESTAMPTZ` | NULLable | |
+| `checked_in_at` | `TIMESTAMPTZ` | NULLable | |
+| `checked_in_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| `result_notes` | `TEXT` | NULLable | Optional marathon finish notes (`OD-11`) |
+| **Constraint:** | Partial unique `(event_id, customer_id)` WHERE `status <> 'cancelled'` | | |
+
+---
+
+### 4.5 Content Libraries & Rewards
+
+#### `exercise_library_items`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | `NULL` = org-wide |
+| `category` | `exercise_category` | NOT NULL | |
+| `title` | `TEXT` | NOT NULL | |
+| `slug` | `TEXT` | NOT NULL | Unique per org |
+| `summary` | `TEXT` | NULLable | |
+| `instructions` | `TEXT` | NOT NULL | |
+| `difficulty` | `difficulty_level` | NULLable | |
+| `duration_seconds` | `INTEGER` | NULLable `CHECK (duration_seconds > 0)` | |
+| `media_storage_path` | `TEXT` | NULLable | In `content-media-private` |
+| `thumbnail_storage_path` | `TEXT` | NULLable | In `content-media-private` |
+| `status` | `content_status` | NOT NULL DEFAULT `'draft'` | |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `published_at` | `TIMESTAMPTZ` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `healthy_recipes`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | `NULL` = org-wide |
+| `title` | `TEXT` | NOT NULL | |
+| `slug` | `TEXT` | NOT NULL | Unique per org |
+| `summary` | `TEXT` | NULLable | |
+| `ingredients_jsonb` | `JSONB` | NOT NULL DEFAULT `'[]'` | Structured list |
+| `instructions_jsonb` | `JSONB` | NOT NULL DEFAULT `'[]'` | Ordered steps |
+| `prep_time_minutes` | `INTEGER` | NULLable `CHECK (prep_time_minutes >= 0)` | |
+| `cook_time_minutes` | `INTEGER` | NULLable `CHECK (cook_time_minutes >= 0)` | |
+| `servings` | `INTEGER` | NULLable `CHECK (servings > 0)` | |
+| `nutrition_summary_jsonb` | `JSONB` | NULLable | Optional macros/calories |
+| `dietary_tags` | `TEXT[]` | NOT NULL DEFAULT `'{}'` | Indexed with GIN |
+| `image_storage_path` | `TEXT` | NULLable | In `content-media-private` |
+| `status` | `content_status` | NOT NULL DEFAULT `'draft'` | |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `published_at` | `TIMESTAMPTZ` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `reward_rules`
+Exact rule definitions & point values remain pending `OD-10`.
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | `NULL` = org-wide |
+| `action_code` | `TEXT` | NOT NULL | e.g., `session_attended`, `event_completed` (TBD `OD-10`) |
+| `title` | `TEXT` | NOT NULL | |
+| `points_delta` | `INTEGER` | NOT NULL | Positive earn rule |
+| `max_per_day` | `INTEGER` | NULLable `CHECK (max_per_day > 0)` | Daily cap |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `false` | Activated once `OD-10` finalized |
+| `effective_from` / `effective_to` | `TIMESTAMPTZ` | NULLable | |
+| `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `point_ledger` *(Append-Only)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `rule_id` | `UUID` | NULLable FK → `reward_rules(id)` | |
+| `source_type` | `TEXT` | NOT NULL | e.g., `session_booking`, `event_registration`, `manual_adjustment`, `reversal` |
+| `source_id` | `UUID` | NULLable | |
+| `points_delta` | `INTEGER` | NOT NULL `CHECK (points_delta <> 0)` | Positive or negative |
+| `reason` | `TEXT` | NOT NULL | |
+| `idempotency_key` | `TEXT` | NOT NULL UNIQUE | Prevents double awards |
+| `awarded_by` | `UUID` | NULLable FK → `profiles(id)` | NULL for automated awards |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+> Derived balance view: `customer_point_balances` aggregates `SUM(points_delta)` per `(organization_id, customer_id)`.
+
+---
+
+### 4.6 Notifications & Audit Logs
+
+#### `device_tokens`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `user_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `platform` | `TEXT` | NOT NULL `CHECK (platform IN ('android','ios','web'))` | |
+| `fcm_token` | `TEXT` | NOT NULL UNIQUE | |
+| `device_label` | `TEXT` | NULLable | Non-sensitive label |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | Cleared on logout / invalid FCM token |
+| `last_seen_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `notification_preferences`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `user_id` | `UUID` | PK/Composite FK → `profiles(id)` | |
+| `category` | `TEXT` | PK/Composite | e.g., `membership`, `coach_feedback`, `sessions`, `events`, `rewards`, `system` |
+| `push_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `in_app_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+#### `notifications`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | Optional branch context |
+| `recipient_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `channel` | `notification_channel` | NOT NULL | |
+| `notification_type` | `TEXT` | NOT NULL | |
+| `title` | `TEXT` | NOT NULL | |
+| `body` | `TEXT` | NOT NULL | Never include sensitive health/food details on lock-screen push body |
+| `data_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | Deep-link route metadata only |
+| `status` | `notification_status` | NOT NULL DEFAULT `'queued'` | |
+| `read_at` | `TIMESTAMPTZ` | NULLable | |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+#### `notification_deliveries`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `notification_id` | `UUID` | NOT NULL FK → `notifications(id)` | |
+| `device_token_id` | `UUID` | NOT NULL FK → `device_tokens(id)` | |
+| `provider` | `TEXT` | NOT NULL DEFAULT `'fcm'` | |
+| `provider_message_id` | `TEXT` | NULLable | |
+| `status` | `TEXT` | NOT NULL | `sent`, `failed`, `invalid_token` |
+| `error_code` | `TEXT` | NULLable | |
+| `attempted_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+#### `audit_logs` *(Append-Only)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | Branch context when applicable |
+| `actor_id` | `UUID` | NULLable FK → `profiles(id)` | NULL for system/webhook |
+| `actor_role` | `app_role` | NULLable | Role exercised |
+| `action` | `TEXT` | NOT NULL | e.g., `membership.manual_create`, `refund.approve`, `role.grant`, `food_photo.view_by_coach` |
+| `entity_type` | `TEXT` | NOT NULL | Table/domain entity |
+| `entity_id` | `UUID` | NULLable | |
+| `request_id` | `TEXT` | NULLable | Log correlation |
+| `ip_hash` | `TEXT` | NULLable | Hashed IP (privacy-minimized; retention per `OD-14`) |
+| `before_state_jsonb` | `JSONB` | NULLable | Redacted of secrets/tokens |
+| `after_state_jsonb` | `JSONB` | NULLable | Redacted of secrets/tokens |
+| `metadata_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+---
+
+## 5. RLS Helper Functions (Schema: `app_private`)
+
+Keep security helper functions in a **non-exposed** schema (`app_private`) with locked `search_path = ''`, marked `STABLE SECURITY DEFINER`, and granted `EXECUTE` only to `authenticated` (never `anon` where not needed).
+
+- `app_private.current_org_id()` → caller's active `organization_id` from `profiles`.
+- `app_private.is_org_admin()` → `true` if active `user_role_assignments` has `org_owner` or `org_admin` AND JWT `aal = 'aal2'` (for privileged web access).
+- `app_private.is_org_owner()` → `true` if active `org_owner` AND `aal = 'aal2'`.
+- `app_private.is_branch_admin(p_branch_id uuid)` → `true` if active `branch_admin` for `p_branch_id` AND `aal = 'aal2'`.
+- `app_private.can_access_branch(p_org_id uuid, p_branch_id uuid)` → `is_org_admin()` within `p_org_id` OR `is_branch_admin(p_branch_id)`.
+- `app_private.is_assigned_coach(p_customer_id uuid, p_branch_id uuid)` → `true` if active `coach` role on `p_branch_id` AND active row in `coach_customer_assignments`.
+- `app_private.has_active_membership(p_customer_id uuid)` → helper used if `OD-12` requires active membership for bookings.
+
+> **Performance Tip:** Index `user_role_assignments (user_id, organization_id, role, branch_id) WHERE is_active` and `coach_customer_assignments (coach_id, customer_id, branch_id) WHERE is_active` so RLS predicates stay index-only lookups.
+
+---
+
+## 6. Analytics Views (Read-Only, Role/Branch-Scoped)
+
+Analytics should be computed through `SECURITY INVOKER` views (PostgreSQL 15+ `security_invoker = true`) or strictly guarded RPCs so RLS automatically scopes results:
+- `analytics_branch_membership_summary`: active, expiring (7/30d), expired, renewed counts per branch.
+- `analytics_revenue_daily`: gross captured payments, net after refunds, split by `method` and `branch_id` and `currency`.
+- `analytics_session_attendance`: booked, waitlisted, attended, no-show, utilization % per session/branch.
+- `analytics_event_participation`: registered, checked-in, completed per event & customer branch.
+- `customer_point_balances`: derived sum of `point_ledger.points_delta` per customer.
+
+Materialized views (if needed later for scale) must NEVER be exposed directly via PostgREST without a branch/role-checking wrapper RPC.
+
+---
+
+## 7. Related Documents
+
+- [PROJECT_RULES.md](PROJECT_RULES.md)
+- [PRD.md](PRD.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [PERMISSIONS.md](PERMISSIONS.md)
+- [SECURITY.md](SECURITY.md)
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md)

@@ -1,0 +1,205 @@
+# PARIVARTAN — Product Requirements Document (PRD)
+
+> **Status:** Draft v1.0 — Awaiting stakeholder approval before feature implementation.  
+> **Source of Truth:** Derived strictly from `docs/PROJECT_RULES.md` and the platform initialization brief. No unapproved business rules have been invented; all open items are tracked in Section 10 (Unresolved Decisions).
+
+---
+
+## 1. Product Overview
+
+**Product Name:** PARIVARTAN Wellness Platform  
+**Purpose:** A production-oriented, multi-location wellness management platform connecting customers, coaches, branch administrators, and organization leadership across one organization operating multiple physical branches.
+
+**Client Applications:**
+- **Mobile Application (Flutter, Android-first with iOS compatibility):** Used by **Customers** and **Coaches**.
+- **Web Admin Dashboard (Next.js + TypeScript + Tailwind CSS):** Used by **Organization Owner**, **Organization Admin**, and **Branch Admin**.
+- **Shared Backend (Supabase):** PostgreSQL database, Auth, Edge Functions, Private Storage, plus Firebase Cloud Messaging (FCM) for push notifications.
+
+---
+
+## 2. Goals & Non-Goals
+
+### 2.1 Goals
+1. Operate one organization with multiple physical locations (branches) on a single shared backend with strict backend-enforced location access.
+2. Support both manual (admin-created) and online (server-verified) membership lifecycles, renewals, expiry tracking, payment history, refunds, and status history.
+3. Enable daily customer wellness tracking, a **private** Food Gallery, and asynchronous coach feedback.
+4. Support club session bookings, organization-wide and branch-specific events/marathons, an exercise & yoga library, healthy recipes, rewards/participation points, notifications, and business analytics.
+5. Enforce security, privacy, auditability, MFA for privileged accounts, and account deletion workflows from day one.
+
+### 2.2 Explicit Non-Goals (Out of Scope for Initial Release)
+- Multi-tenant SaaS onboarding for unrelated third-party organizations (schema includes `organization_id` for isolation and future extensibility, without building self-service SaaS org provisioning).
+- Public social feed or public sharing of customer food gallery photos.
+- Client-side payment verification or direct frontend membership activation.
+- Hardcoded production data, mock production customer data in development, or unapproved third-party integrations.
+
+---
+
+## 3. User Personas & Application Mapping
+
+| Role Key | Display Name | Primary App | Scope |
+|---|---|---|---|
+| `customer` | Customer | Mobile (Android / iOS) | Own data; home branch context |
+| `coach` | Coach | Mobile (Android / iOS) | Assigned customers within assigned branch(es) (`OD-04`) |
+| `branch_admin` | Branch Admin | Web Admin Dashboard | Single assigned branch (with org-level read where permitted; `OD-06`) |
+| `org_admin` | Organization Admin | Web Admin Dashboard | All branches within the organization |
+| `org_owner` | Organization Owner | Web Admin Dashboard | Full organization control, ownership & billing settings |
+
+Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
+
+---
+
+## 4. Functional Scope by Domain
+
+### 4.1 Authentication, Profiles & Account Lifecycle
+- Secure authentication via Supabase Auth (sign-in methods finalized in `OD-07`).
+- User profile management (basic identity, home branch reference, notification preferences, consents).
+- MFA **mandatory** for privileged roles (`org_owner`, `org_admin`, `branch_admin`; optional/TBD for `coach` per `SECURITY.md`).
+- Account deletion request & fulfillment workflow compliant with retention obligations (`OD-14`).
+
+### 4.2 Multi-Location & Branch Transfers
+- Organization record linked to multiple physical branch records (status, timezone, contact details, address).
+- Branch-specific customer and coach assignments.
+- Customer branch transfer workflow with full audit history (source branch, destination branch, requester, approver, effective date, reason). Detailed transfer behavior in `OD-05`.
+- Support for both organization-wide and branch-specific events, plans, and wellness content.
+
+### 4.3 Membership & Payment Management
+- **Plan catalog:** Organization-wide or branch-specific membership plans (duration, pricing, currency, online purchasability).
+- **Manual admin-created memberships:** Created by authorized admins (e.g., cash/offline/POS/bank payments) with audit trail.
+- **Online membership purchases:** Initiated via server-created payment order; activated **exclusively** after server-side gateway signature/webhook verification.
+- **Renewals & expiry:** Renewal lineage tracking, automated expiry transitions via scheduled backend job, expiry reminders.
+- **Payment history:** Immutable ledger of verified payments and receipts.
+- **Refund records:** Full/partial refund workflow with reason, approver, and provider reference (`OD-03`).
+- **Membership status history:** Append-only transition history capturing actor, timestamp, previous/new status, and reason.
+
+### 4.4 Daily Wellness Tracker
+- Customers log daily wellness entries (exact fields/units finalized in `OD-08`).
+- Historical timeline view for the customer and authorized coach.
+- One canonical log per `(customer_id, log_date)` with controlled updates (`OD-08`).
+
+### 4.5 Private Food Gallery & Coach Feedback
+- Customers upload private meal photographs to **private** Supabase Storage (no public URLs).
+- Server-side/validated upload rules (MIME type, size, magic-byte/content verification, checksum, quota).
+- Short-lived signed URLs issued only to authorized viewers (customer, authorized coach, and strictly policy-scoped admins if approved in `OD-09`).
+- Coaches attach structured/text feedback to food gallery entries, wellness logs, or general customer threads.
+
+### 4.6 Club Session Bookings
+- Branch-scoped club sessions with schedule, optional coach, capacity, booking/cancellation windows, and status lifecycle.
+- Customers browse and book/cancel sessions within their authorized branch context (`OD-05`, `OD-12`).
+- Waitlist & attendance check-in tracking (`booked`, `waitlisted`, `cancelled`, `attended`, `no_show`).
+- Concurrency-safe booking enforcement inside PostgreSQL transactions (no overbooking).
+
+### 4.7 Events & Marathons
+- Organization-wide (`branch_id IS NULL`) or branch-specific (`branch_id IS NOT NULL`) events and marathons.
+- Registration, cancellation, capacity/waitlist handling, and check-in/completion tracking.
+- Paid event support deferred pending `OD-11`.
+
+### 4.8 Exercise & Yoga Library and Healthy Recipes
+- Curated **Exercise & Yoga Library** (org-wide or branch-specific, categories, difficulty, instructions, duration, media via controlled storage).
+- Curated **Healthy Recipes** (ingredients, instructions, prep/cook time, servings, optional nutrition summary, dietary tags, image via controlled storage).
+- Draft / Published / Archived workflow controlled by authorized admins.
+
+### 4.9 Rewards & Participation Points
+- Append-only `point_ledger` tracking points earned/reversed/adjusted with idempotency keys to prevent double-awarding.
+- Configurable `reward_rules` (exact scoring rules and redemption mechanics pending `OD-10`).
+- Customer points history and balance view.
+
+### 4.10 Notifications
+- Push notifications via Firebase Cloud Messaging (FCM) and persistent in-app notification inbox.
+- Per-user notification preferences and device token registration/cleanup.
+- Event-driven triggers (e.g., membership activation/expiry, booking confirmation/cancellation, coach feedback, event reminders) finalized in `OD-13`.
+
+### 4.11 Business Analytics
+- Role- and branch-scoped analytics on the Web Admin Dashboard:
+  - Active/expired/renewed memberships and churn trends.
+  - Verified revenue, payment methods, and refunds.
+  - Club session capacity utilization & attendance.
+  - Event/marathon registrations and participation.
+  - Wellness/food gallery engagement aggregates (privacy-preserving; no exposure of raw private photos in analytics).
+- Exact KPIs and export formats finalized in `OD-18`.
+
+---
+
+## 5. Non-Functional Requirements
+
+- **Security & Privacy:** PostgreSQL RLS on every table in exposed schemas; zero exposed service-role keys; private storage buckets; server-side payment verification; MFA for privileged web roles; append-only audit logs; validated uploads.
+- **Platform Targets:** Mobile designed Android-first with iOS parity/compatibility from project setup (build config, permissions, push notifications, file picker/camera, deep links). Web targets modern desktop/tablet browsers for admin operations (responsive layout).
+- **Performance & Reliability:** Indexed relational queries scoped by `(organization_id, branch_id)`, transactional booking/payment invariants, idempotent webhooks & point awards, proper loading/empty/error states in all UI flows.
+- **Maintainability:** Strong typing (Dart strict analysis, TypeScript strict mode), modular feature-based structure, versioned SQL migrations for every schema change, automated tests for critical flows and RLS policies.
+- **Observability:** Structured logging with correlation `request_id`, audit trail for privileged/financial mutations, error tracking (provider finalized during deployment setup).
+
+---
+
+## 6. Design & Brand Identity Summary
+
+Per `docs/PROJECT_RULES.md`:
+- **Brand:** PARIVARTAN
+- **Primary Palette:** Warm orange, Forest green, White, Charcoal (exact hex tokens tracked in `OD-17`).
+- **Visual Direction:** Premium, minimal, warm, modern, human-centred.
+- **Avoid:** Generic AI-generated interfaces, excessive gradients, unnecessary animations.
+- **Assets:** Use real, approved brand assets wherever available.
+
+---
+
+## 7. High-Level Success Criteria
+
+Success metrics and numerical SLA/KPI targets are **not yet defined** by stakeholders. Architectural readiness gates for each milestone are documented in [ARCHITECTURE.md](ARCHITECTURE.md) and [DEPLOYMENT.md](DEPLOYMENT.md).
+
+---
+
+## 8. Key Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Cross-branch data leak via missing RLS or Edge Function bypass | Critical | Default-deny RLS, composite `(organization_id, branch_id)` FKs, automated pgTAP/SQL isolation tests |
+| Forged payment activation from client callback | Critical | Server-created `payment_orders` + signed webhook verification + idempotency in Edge Functions |
+| Exposure of private customer food photos | Critical | Private storage bucket, randomized paths, validated uploads, short-lived signed URLs |
+| Overbooking of limited club sessions / events | High | Transactional row-level locking (`SELECT ... FOR UPDATE`) in PostgreSQL RPC |
+| Unresolved payment/tax/privacy compliance rules (`OD-01`, `OD-14`) | High | Keep gateway behind adapter interface; finalize legal policies before production launch |
+
+---
+
+## 9. Assumptions (Strictly Grounded)
+
+- One organization operates multiple physical branches at initial launch.
+- Mobile users are Customers and Coaches; Web Dashboard users are Org Owner, Org Admin, and Branch Admin.
+- Both manual admin-created and online-purchased memberships coexist on the same ledger and status lifecycle.
+- Push notifications use FCM; no SMS/WhatsApp provider is assumed yet.
+
+---
+
+## 10. Unresolved Decisions Register
+
+All documents reference the exact IDs below. Approval or resolution is required before implementing the dependent modules.
+
+| ID | Decision Topic | Dependent Phase / Module | Status |
+|---|---|---|---|
+| `OD-01` | Payment gateway provider (e.g., Razorpay/Stripe/PayU), currency, and tax/GST invoicing requirements | Memberships & Payments | Open |
+| `OD-02` | Membership lifecycle rules (grace period, pause/freeze, upgrade/downgrade, proration, auto-renewal, backdating manual memberships) | Memberships | Open |
+| `OD-03` | Refund policy (full/partial, gateway vs manual, impact on membership status, branch admin authority limits) | Payments & Refunds | Open |
+| `OD-04` | Coach visibility scope (assigned customers only vs entire branch; access to pre-transfer history) | Coaching, Wellness, Food Gallery | Open |
+| `OD-05` | Branch transfer policy (who initiates/approves, historical record attribution, cross-branch booking rules) | Multi-location | Open |
+| `OD-06` | Branch Admin authority boundaries (plan creation, refunds, content publishing, analytics scope, user/role assignment) | Admin Dashboard & RBAC | Open |
+| `OD-07` | Auth & onboarding methods (email/password, phone OTP, Google/Apple Sign-In; self-signup vs invite-only) | Auth & Onboarding | Open |
+| `OD-08` | Daily wellness tracker fields, units, and past-day edit window | Wellness Tracker | Open |
+| `OD-09` | Food gallery policies (daily limits, max file size, allowed formats, retention period, whether admins can ever view customer photos) | Private Food Gallery | Open |
+| `OD-10` | Rewards & participation points rules (earning events, point values, caps, expiry, redemption, manual adjustment) | Rewards | Open |
+| `OD-11` | Paid events & marathons (free-only vs paid, categories/bib numbers, cancellation/refund rules) | Events & Marathons | Open |
+| `OD-12` | Session booking policies (waitlist auto-promotion, cancellation cutoff, max concurrent bookings, active membership requirement) | Club Sessions | Open |
+| `OD-13` | Notification channels & schedules (SMS/WhatsApp/email providers beyond FCM/in-app; reminder timing) | Notifications | Open |
+| `OD-14` | Legal/compliance & data retention (applicable privacy law e.g. DPDP Act India, retention windows for audit/payments/deleted accounts, age eligibility) | Security & Account Deletion | Open |
+| `OD-15` | Mobile offline capabilities (read cache vs offline wellness logging queue) | Mobile App | Open |
+| `OD-16` | Hosting platform, Supabase region, and environment topology (e.g., Vercel vs Docker; Supabase Cloud region) | Deployment & Infra | Open |
+| `OD-17` | Official brand assets, exact color hex tokens, typography, and localization languages | Design System | Open |
+| `OD-18` | Business analytics KPI definitions, reconciliation reports, and export formats | Analytics | Open |
+
+---
+
+## 11. Related Documents
+
+- [PROJECT_RULES.md](PROJECT_RULES.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)
+- [PERMISSIONS.md](PERMISSIONS.md)
+- [SECURITY.md](SECURITY.md)
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+- [DEPLOYMENT.md](DEPLOYMENT.md)

@@ -1,0 +1,205 @@
+# PARIVARTAN — API & Backend Contract Documentation
+
+> **Status:** Draft v1.0 — Design contract before implementing Edge Functions and RPCs.  
+> **Transports:**
+> 1. **Supabase PostgREST** — Standard RLS-enforced CRUD reads/writes on exposed tables & views.
+> 2. **PostgreSQL RPCs** — Atomic multi-row operations requiring transactional locks.
+> 3. **Supabase Edge Functions** — Privileged operations, external integrations (payments, FCM), private media signing/validation, and scheduled background jobs.
+
+---
+
+## 1. Global Conventions
+
+### 1.1 Base URLs
+- PostgREST: `https://<project-ref>.supabase.co/rest/v1/`
+- RPC: `https://<project-ref>.supabase.co/rest/v1/rpc/<function_name>`
+- Edge Functions: `https://<project-ref>.supabase.co/functions/v1/<function_name>`
+
+### 1.2 Authentication & Headers
+- All client requests include `Authorization: Bearer <user_jwt>` and `apikey: <publishable_anon_key>`.
+- Mutating Edge Functions accept `Idempotency-Key: <uuid>` where retries may duplicate side effects.
+- Clients may pass `X-Request-Id: <uuid>` for tracing; server echoes it in responses and logs.
+- Webhooks authenticate via gateway HMAC signature header (no user JWT) — verified on raw request body.
+
+### 1.3 Standard Edge Function Error Envelope
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Human-readable safe error message.",
+    "details": {},
+    "request_id": "req_01J..."
+  }
+}
+```
+Standard codes: `UNAUTHENTICATED` (401), `MFA_REQUIRED` (403), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `VALIDATION_ERROR` (422), `RATE_LIMITED` (429), `PAYMENT_VERIFICATION_FAILED` (400), `INTERNAL_ERROR` (500).
+
+---
+
+## 2. Transactional PostgreSQL RPCs
+
+All RPCs validate `auth.uid()`, organization, branch scope, and business preconditions atomically.
+
+| RPC Name | Allowed Roles | Purpose | Key Input | Output / Guarantees |
+|---|---|---|---|---|
+| `rpc_book_club_session` | `customer`, `branch_admin`+, | Book or waitlist a club session | `p_session_id` | Locks session row (`FOR UPDATE`), checks booking window, membership rule (`OD-12`), capacity → returns `booked` or `waitlisted` row; prevents overbooking |
+| `rpc_cancel_session_booking` | `customer` (self), `branch_admin`+ | Cancel booking | `p_booking_id`, `p_reason` | Checks cancellation deadline (`OD-12`); optionally promotes next waitlisted user if policy enables |
+| `rpc_checkin_session_booking` | `coach` (assigned session), `branch_admin`+ | Mark attendance / no-show | `p_booking_id`, `p_status` | Records `checked_in_at`/`by`; emits idempotent reward point evaluation if rule active (`OD-10`) |
+| `rpc_register_event` | `customer`, `branch_admin`+ | Register for org/branch event or marathon | `p_event_id` | Locks event row, verifies branch eligibility (`branch_id IS NULL OR = user branch`), capacity/waitlist |
+| `rpc_cancel_event_registration` | `customer` (self), `branch_admin`+ | Cancel registration | `p_registration_id` | Marks `cancelled`, updates timestamp |
+| `rpc_checkin_event_registration` | `coach` (assigned), `branch_admin`+ | Check in / mark event completed | `p_registration_id`, `p_status`, `p_result_notes` | Updates status; triggers idempotent reward evaluation if rule active (`OD-10`) |
+| `rpc_mark_notification_read` | Any authenticated (self) | Mark notification(s) read | `p_notification_ids uuid[]` | Updates `read_at` & `status = 'read'` scoped to `auth.uid()` |
+| `rpc_analytics_summary` | `branch_admin` (own branch, AAL2), `org_admin`/`org_owner` (AAL2) | Parameterized dashboard KPIs | `p_branch_id`, `p_from`, `p_to` | Enforces branch scope; returns aggregated counts & minor-unit totals (`OD-18`) |
+
+---
+
+## 3. Supabase Edge Functions Specification
+
+### 3.1 Memberships & Payments
+
+#### `POST /payment-create-order`
+- **Auth:** Authenticated `customer` (self) — checks `profiles.status = 'active'`.
+- **Purpose:** Creates a `memberships` row (`status = 'pending_payment'`), a `payment_orders` row with authoritative server price, and a gateway order via the adapter (`OD-01`).
+- **Request:**
+  ```json
+  {
+    "plan_id": "uuid",
+    "renewed_from_membership_id": "uuid | null",
+    "idempotency_key": "string"
+  }
+  ```
+- **Response (201):**
+  ```json
+  {
+    "payment_order_id": "uuid",
+    "membership_id": "uuid",
+    "provider": "gateway_key",
+    "provider_order_id": "order_xxx",
+    "amount_minor": 299900,
+    "currency": "INR",
+    "expires_at": "2026-12-19T13:30:00Z",
+    "checkout_params": {}
+  }
+  ```
+- **Note:** Never accepts `amount`, `price`, `status`, or `branch_id` from client.
+
+#### `POST /payment-webhook` *(Server-to-Server Only)*
+- **Auth:** Payment gateway cryptographic HMAC signature over raw body. **No user JWT.**
+- **Purpose:**
+  1. Verifies HMAC signature; rejects invalid signatures (HTTP 400) and logs `signature_valid = false`.
+  2. Persists immutable event in `payment_webhook_events` (`UNIQUE (provider, provider_event_id)`). Duplicates return `200 OK` safely (`ignored_duplicate`).
+  3. On payment capture: verifies `amount_minor`, `currency`, and `provider_order_id` match `payment_orders`.
+  4. Atomically inserts `payments`, updates `payment_orders.status = 'paid'`, transitions `memberships.status = 'active'`, appends `membership_status_history` + `audit_logs`, and queues notification.
+  5. On refund confirmation: updates `refunds.status = 'completed'`, updates `payments.status`, applies membership status rule (`OD-03`), appends history & audit log.
+
+#### `POST /payment-reconcile`
+- **Auth:** Authenticated `customer` (own order only, rate-limited) OR `branch_admin`+/cron.
+- **Purpose:** Queries the payment gateway API server-side for the authoritative status of a `pending` order (used after checkout return or by daily reconciliation job). Applies the exact same atomic verification routine as the webhook.
+
+#### `POST /membership-create-manual`
+- **Auth:** `branch_admin` (own branch, `aal2`, subject to `OD-06`) / `org_admin` / `org_owner` (`aal2`).
+- **Purpose:** Atomically creates a manual membership, records verified manual payment (`cash`, `upi_manual`, `bank_transfer`, `card_pos`, `other_manual`), generates receipt number, appends `membership_status_history` + `audit_logs`, and notifies customer.
+- **Request:**
+  ```json
+  {
+    "customer_id": "uuid",
+    "plan_id": "uuid",
+    "starts_at": "ISO-8601",
+    "payment_method": "cash | upi_manual | bank_transfer | card_pos | other_manual",
+    "amount_minor": 299900,
+    "external_reference": "string | null",
+    "notes": "string | null",
+    "idempotency_key": "string"
+  }
+  ```
+
+#### `POST /membership-renew`
+- **Auth:** Authorized admin (`aal2`) for manual renewal (online renewal uses `payment-create-order` with `renewed_from_membership_id`).
+- **Purpose:** Creates renewal membership linked via `renewed_from_membership_id`, records payment, logs history & audit trail (`OD-02`).
+
+#### `POST /payment-refund`
+- **Auth:** `org_admin` / `org_owner` (`aal2`); `branch_admin` only if approved in `OD-03`.
+- **Purpose:** Validates cumulative refunds ≤ captured payment amount; initiates gateway refund (online) or records manual refund; updates ledger, history, and audit log.
+
+#### `POST /membership-expiry-job` *(Scheduled / Service-Only)*
+- **Auth:** Internal cron secret / service verification.
+- **Purpose:** Transitions active memberships with `ends_at <= now()` to `expired` (respecting grace period if defined in `OD-02`), appends `membership_status_history`, and queues expiry/reminder notifications.
+
+---
+
+### 3.2 Private Media Pipeline
+
+#### `POST /media-create-upload-url`
+- **Auth:** Authenticated `customer` (for `food-gallery-private`), any user (for own `avatars-private`), authorized admin (for `content-media-private`).
+- **Request:**
+  ```json
+  {
+    "bucket": "food-gallery-private",
+    "meal_type": "lunch",
+    "caption": "optional string",
+    "declared_mime_type": "image/jpeg",
+    "declared_size_bytes": 1450200
+  }
+  ```
+- **Response (201):** Returns `entry_id`, `storage_path`, short-lived `upload_url`, and `expires_at` (120s).
+
+#### `POST /media-finalize-upload`
+- **Auth:** Same owner who created the pending entry.
+- **Purpose:** Reads uploaded object from private storage, checks real size, validates **magic bytes** (JPEG/PNG/WebP), computes `sha256_checksum`, strips/rejects invalid content, updates `upload_status = 'validated'` (or deletes object & sets `rejected`).
+
+#### `POST /media-create-view-url`
+- **Auth:** Owning customer; OR assigned active coach (`OD-04`); OR permitted roles per [PERMISSIONS.md](PERMISSIONS.md) (`OD-09` blocks admins by default for food gallery).
+- **Purpose:** Verifies authorization, writes audit entry for cross-user access to sensitive photos, and returns short-lived signed read URL (`120s` for food gallery / receipts, `300s` for avatars).
+
+---
+
+### 3.3 Administration, Transfers & Account Lifecycle
+
+#### `POST /admin-invite-user`
+- **Auth:** `branch_admin` (own branch, `customer`/`coach` only per `OD-06`), `org_admin` (+ `branch_admin`), `org_owner` (all roles), all `aal2`.
+- **Purpose:** Creates/invites Auth user, creates `profiles` + `user_role_assignments`, writes `audit_logs`.
+
+#### `POST /branch-transfer-process`
+- **Auth:** `org_admin` / `org_owner` (`aal2`; `branch_admin` permissions pending `OD-05`).
+- **Purpose:** Executes approved customer branch transfer atomically: updates `profiles.home_branch_id`, updates active `customer` role assignment, closes old coach assignment (per `OD-05`), marks `branch_transfers.status = 'completed'`, preserves historical financial branch IDs, writes `audit_logs`, and notifies user.
+
+#### `POST /account-deletion-request`
+- **Auth:** Authenticated user (self).
+- **Purpose:** Creates `account_deletion_requests` row, sets `profiles.status = 'pending_deletion'`, records audit event, schedules grace period per `OD-14`.
+
+#### `POST /account-deletion-execute` *(Privacy Ops / Scheduled)*
+- **Auth:** `org_owner` / `org_admin` (`aal2`) or scheduled system job after grace window.
+- **Purpose:** Purges private storage objects, removes/anonymizes personal data per `OD-14`, retains anonymized financial/audit ledger records, disables/deletes `auth.users`, logs anonymized completion record.
+
+#### `POST /notifications-dispatch` *(Internal / Scheduled + Admin Broadcast)*
+- **Auth:** Cron/internal secret for queue processing; `branch_admin`+ (`aal2`) for targeted branch/org broadcasts.
+- **Purpose:** Resolves active FCM `device_tokens` respecting `notification_preferences`, sends via FCM HTTP v1 API with generic privacy-safe lock-screen copy, logs `notification_deliveries`, and deactivates invalid/expired tokens.
+
+---
+
+## 4. Direct PostgREST Resource Patterns
+
+Clients query tables/views directly with RLS enforcement (examples):
+- `GET /rest/v1/profiles?id=eq.<uid>` — Own profile.
+- `GET /rest/v1/branches?status=eq.active&select=id,code,name,city,timezone` — Branch list.
+- `GET /rest/v1/membership_plans?is_active=eq.true` — Org + branch plans.
+- `GET /rest/v1/memberships?customer_id=eq.<uid>&order=created_at.desc` — Customer membership history.
+- `GET /rest/v1/daily_wellness_logs?customer_id=eq.<uid>&log_date=gte.<start>&log_date=lte.<end>` — Wellness timeline.
+- `POST /rest/v1/daily_wellness_logs` / `PATCH` — Customer daily wellness entry (`OD-08`).
+- `GET /rest/v1/food_gallery_entries?customer_id=eq.<uid>&upload_status=eq.validated` — Metadata only (image bytes fetched via `/media-create-view-url`).
+- `GET /rest/v1/coach_feedback?customer_id=eq.<uid>` / `POST` (assigned coach only).
+- `GET /rest/v1/club_sessions?status=eq.published` — Branch sessions.
+- `GET /rest/v1/events?status=eq.published` — Org-wide + branch events.
+- `GET /rest/v1/exercise_library_items?status=eq.published` — Library catalog.
+- `GET /rest/v1/healthy_recipes?status=eq.published` — Recipe catalog.
+- `GET /rest/v1/point_ledger?customer_id=eq.<uid>` & `GET /rest/v1/customer_point_balances`.
+- `GET /rest/v1/notifications?recipient_id=eq.<uid>&order=created_at.desc`.
+
+---
+
+## 5. Related Documents
+
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)
+- [PERMISSIONS.md](PERMISSIONS.md)
+- [SECURITY.md](SECURITY.md)

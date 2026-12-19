@@ -1,0 +1,171 @@
+# PARIVARTAN — Security & Privacy Architecture
+
+> **Status:** Draft v1.0 — Mandatory baseline enforced prior to any production deployment.  
+> **Aligned with:** [PROJECT_RULES.md](PROJECT_RULES.md), [PERMISSIONS.md](PERMISSIONS.md), [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md), [ARCHITECTURE.md](ARCHITECTURE.md).
+
+---
+
+## 1. Security Objectives
+
+1. Protect sensitive customer wellness data, private meal photographs, and personal identifiers from unauthorized access.
+2. Prevent financial fraud, forged membership activations, duplicate charges, and unverified refunds.
+3. Enforce strict tenant (`organization_id`) and multi-location (`branch_id`) isolation inside PostgreSQL.
+4. Ensure full accountability for privileged and financial actions through tamper-resistant audit logs.
+5. Support privacy-compliant account deletion and data minimization (`OD-14`).
+
+---
+
+## 2. Threat Model & Key Risks
+
+| ID | Threat | Attack Vector | Severity | Controls |
+|---|---|---|---|---|
+| **T-01** | Cross-branch / cross-user data exposure (IDOR) | Guessing UUIDs via PostgREST or Edge Functions | Critical | Default-deny RLS on all tables, composite FKs, pgTAP isolation test suite |
+| **T-02** | Frontend payment forgery | Calling API or manipulating redirect callback to activate membership | Critical | Server-created `payment_orders`, HMAC-verified webhooks, amount/currency matching, idempotency |
+| **T-03** | Private food gallery leak | Public bucket URL, cached share link, or unauthorized coach request | Critical | `public = false` buckets, randomized UUID paths, Edge Function auth check, 120s signed URLs, EXIF stripping |
+| **T-04** | Malicious file upload (XSS / malware / polyglot) | Uploading SVG/HTML/executable disguised as `.jpg` | High | Allowlist MIME (`jpeg`/`png`/`webp`), magic-byte inspection, max size cap, reject SVG, SHA-256 checksum |
+| **T-05** | Privilege escalation | Self-modifying role/branch in `profiles` or JWT `user_metadata` | Critical | Roles stored only in `user_role_assignments`; no client write grants; EF hierarchy checks |
+| **T-06** | Compromised admin credentials | Phishing or password reuse on Web Admin Dashboard | Critical | **Mandatory MFA (`aal2`)** enforced in both Next.js middleware and PostgreSQL RLS |
+| **T-07** | Secret leakage | Committing `service_role`, gateway, or FCM keys to Git / client bundle | Critical | Zero `NEXT_PUBLIC_` privileged vars, Edge Function-only secrets, CI secret scanning, `.env` gitignored |
+| **T-08** | Replay / duplicate webhook or double point award | Retrying webhook or booking completion request | High | Unique constraints (`provider_event_id`, `provider_payment_id`, `idempotency_key`) + DB transactions |
+| **T-09** | Race condition overbooking | Concurrent session bookings for last available slot | Medium | `SELECT ... FOR UPDATE` row locking inside PostgreSQL booking RPC |
+| **T-10** | Audit log tampering | Malicious/accidental modification or deletion of logs | High | Revoked `UPDATE`/`DELETE` grants + `prevent_mutation()` trigger |
+| **T-11** | Push notification privacy leak | Displaying sensitive health/food details on locked phone screens | Medium | Generic lock-screen push bodies (e.g., "You have new feedback from your coach") |
+| **T-12** | Production PII leaking into dev/test | Copying prod DB dump to local/staging | Critical | Strictly forbidden; synthetic seed scripts only (`supabase/seed/`) |
+
+---
+
+## 3. Authentication & Session Security
+
+- **Identity Provider:** Supabase Auth.
+- **Passwords (if enabled via `OD-07`):** Minimum length & leaked-password protection enabled in Supabase Auth settings.
+- **MFA Policy:**
+  - `org_owner`, `org_admin`, `branch_admin`: **Mandatory TOTP MFA (`aal2`)** enforced both in Next.js middleware/layouts and inside PostgreSQL RLS helper functions (`(auth.jwt() ->> 'aal') = 'aal2'`).
+  - `coach`: Strongly recommended (decision to mandate tracked with `OD-07`).
+  - `customer`: Optional opt-in MFA.
+- **Session Storage:**
+  - **Web Admin:** HTTP-only, `Secure`, `SameSite=Lax` cookies via `@supabase/ssr`. Never store tokens in `localStorage`.
+  - **Mobile (Flutter):** Encrypted keystore (`EncryptedSharedPreferences` / Android Keystore on Android, Keychain on iOS).
+- **Token Revocation & Role Deactivation:** Revoking `user_role_assignments.is_active` immediately cuts off RLS access even before the short-lived JWT expires. Short JWT expiry recommended (e.g., 15–60 min with rotating refresh tokens).
+
+---
+
+## 4. Database & RLS Security Controls
+
+1. **RLS Enabled Everywhere:** Every table in `public` has `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` (and `FORCE ROW LEVEL SECURITY` where appropriate). CI runs a verification check that fails if any table lacks RLS.
+2. **Default Deny:** No permissive policy means zero access. Never create `USING (true)` policies on user, financial, or health tables.
+3. **Hardened `SECURITY DEFINER` Functions:** Always placed in non-exposed `app_private` schema (or strictly audited RPCs), with `SET search_path = ''`, explicit role/branch/auth checks at the top, and revoked `PUBLIC` execute privileges.
+4. **Column-Level & Trigger Guards:** Users cannot alter immutable foreign keys (`organization_id`, `branch_id`, `customer_id`), financial snapshots, or audit fields even on rows they can update.
+5. **No `service_role` in Clients:** Edge Functions use `service_role` **only after** validating the caller's JWT and permissions (except external webhooks, which verify cryptographic HMAC signatures instead).
+6. **Parameterized Queries:** Never concatenate untrusted user input into SQL strings.
+
+---
+
+## 5. Secrets & Key Management
+
+| Secret / Credential | Where Allowed | Where Forbidden |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable) | Mobile build config, Web public env | Must NOT be treated as a security boundary (RLS protects data) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Edge Functions server env only | Mobile app, Web client bundle, `NEXT_PUBLIC_*`, Git |
+| Payment Gateway API Secret & Webhook Secret (`OD-01`) | Supabase Edge Functions secrets vault | Mobile, Web, Git |
+| Firebase Service Account JSON (FCM HTTP v1) | Supabase Edge Functions secrets vault | Mobile, Web, Git |
+| Mobile Signing Keystores / Provisioning Profiles | CI/CD encrypted secrets & secure owner vault | Git |
+
+- Enforce **separate** Supabase projects, Firebase projects, and payment sandbox/live keys for `dev`, `staging`, and `production`.
+- Enable GitHub secret scanning & push protection (plus pre-commit secret checks) in CI.
+- Document key rotation procedures in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+---
+
+## 6. File Upload & Private Storage Security
+
+- **All personal buckets are strictly private (`public = false`)** — no public URLs.
+- **Upload Allowlist (`food-gallery-private`):** JPEG, PNG, WebP only (final rules pending `OD-09`). **SVG, HTML, PDF, JS, and executables are rejected.**
+- **Validation Pipeline (in `media-finalize-upload`):**
+  1. Verify file exists at the server-generated path.
+  2. Enforce max byte limit (server-checked, not client-declared).
+  3. Inspect **magic bytes** to confirm actual file type matches declared MIME type.
+  4. Compute and persist `sha256_checksum`.
+  5. Strip EXIF metadata (especially GPS coordinates & camera serials) during processing/compression.
+  6. Quarantine/delete immediately if any check fails.
+- **Signed URLs:** Short TTL (120s for food photos/receipts, max 300s). Never persist signed URLs in database tables or push payloads.
+- **Caching:** Do not save decrypted food gallery photos to public device photo rolls/external storage.
+- **Storage RLS:** Mirror database permissions; clients cannot list bucket contents across users or craft arbitrary object paths.
+
+---
+
+## 7. Payment Security Controls
+
+- All checkout orders are created server-side using authoritative prices from `membership_plans`.
+- Payment webhooks verify **HMAC signature over raw request body** using constant-time comparison before parsing/processing.
+- Timestamp/replay tolerance verified if supported by gateway.
+- Amount, currency, `provider_order_id`, and `payment_status = captured` must match server records before activating membership.
+- Never store raw PAN/CVV/card numbers anywhere in PARIVARTAN databases, logs, or analytics.
+- Refund requests require explicit authorization, reason, and audit log entry; total refunded amount cannot exceed original captured payment.
+- Daily reconciliation job detects orphaned/delayed payments and alerts operations.
+
+---
+
+## 8. Web & API Hardening
+
+- **CORS:** Strict origin allowlist on Edge Functions (never `*` with credentials).
+- **Security Headers (Next.js):** `Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
+- **Input Validation:** Strict runtime schema validation (e.g., Zod in Edge Functions / Next.js; typed validators in Flutter) + DB `CHECK` constraints.
+- **Rate Limiting:** Protect auth endpoints, upload URL issuance, checkout creation, notification broadcasts, and export endpoints against abuse (gateway/Edge Function rate limiter).
+- **Error Handling:** Return sanitized error codes/messages to clients; log full structured diagnostics server-side with `request_id` (zero stack traces or SQL errors exposed to end users).
+
+---
+
+## 9. Audit Logging
+
+### Events Mandatory to Audit
+- Authentication anomalies / MFA enrollment & reset (via Auth logs + app events).
+- Role grants, revocations, and user invitations/suspensions.
+- Branch creation, archival, and customer branch transfers.
+- Manual membership creation, renewals, cancellations, pauses, and plan price changes.
+- Online payment verification failures, refunds (request/approve/complete/reject).
+- Sensitive cross-user access to private customer food photos (by coach or policy-approved admin).
+- Account deletion requests, approvals, and completions.
+- Broadcast notifications and bulk data exports.
+
+### Log Protection
+- `audit_logs` is append-only (UPDATE/DELETE blocked via DB trigger & grants).
+- Redact secrets, tokens, passwords, and unnecessary health/photo content from `before_state_jsonb`/`after_state_jsonb`.
+- Store `ip_hash` rather than raw IP where feasible; finalize retention window under `OD-14`.
+
+---
+
+## 10. Privacy & Account Deletion Workflow
+
+Exact statutory rules (e.g., India's DPDP Act, GDPR) and retention windows are pending legal confirmation in `OD-14`. Architectural design supports:
+
+1. **Consent Capture:** Versioned consent records in `user_consents` (terms, privacy policy, health/wellness tracking, coach access to private food photos).
+2. **Deletion Request (`account-deletion-request`):**
+   - Authenticated user submits request → `account_deletion_requests` (`status = 'requested'`), `profiles.status = 'pending_deletion'`.
+   - Active sessions revoked or restricted; optional grace period (`OD-14`) allows user cancellation before irreversible purge.
+3. **Deletion Execution (`account-deletion-execute`):**
+   - Deletes/purges **personal storage objects** (`food-gallery-private`, `avatars-private`).
+   - Hard-deletes or anonymizes personal wellness logs, food gallery metadata, coach feedback text (per policy), device tokens, and notification inbox.
+   - **Retains legally required financial/tax/audit records** (`payments`, `refunds`, `memberships`, `audit_logs`) linked to a tombstone/anonymized `profiles` record (name/email/phone scrubbed).
+   - Deletes or disables the `auth.users` identity.
+   - Records completion metadata in `account_deletion_requests` and `audit_logs` (containing zero erased PII).
+
+---
+
+## 11. Development & CI Security Checklist
+
+- [ ] No production customer data used in local/dev/staging environments.
+- [ ] Dependency vulnerability scanning (Dart pub, npm audit, Dependabot/Snyk).
+- [ ] Automated secret scanning on every PR/push.
+- [ ] Automated pgTAP tests proving RLS denies cross-user, cross-branch, `aal1` admin, and anon access.
+- [ ] Automated payment webhook tests proving invalid HMAC, wrong amount, and duplicate replays are rejected.
+- [ ] Pre-release manual security review before M7 production launch.
+
+---
+
+## 12. Related Documents
+
+- [PROJECT_RULES.md](PROJECT_RULES.md)
+- [PERMISSIONS.md](PERMISSIONS.md)
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+- [DEPLOYMENT.md](DEPLOYMENT.md)

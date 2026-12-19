@@ -1,0 +1,105 @@
+# -----------------------------------------------------------------------------
+# PARIVARTAN Wellness Platform — Git Ignore Rules
+# -----------------------------------------------------------------------------
+
+# Environment variables & local secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+!.env.development.example
+!.env.staging.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.development.example
+!**/.env.staging.example
+**/env/*.json
+!**/env/*.example.json
+
+# Private keys, certificates & signing credentials
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.cer
+*.crt
+*.der
+key.properties
+service-account*.json
+firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+secrets/
+**/secrets/
+
+# Local databases & Supabase local state
+*.db
+*.sqlite
+*.sqlite3
+supabase/.branches/
+supabase/.temp/
+.supabase/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.iml
+
+# Node.js / Next.js (apps/web)
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/build/
+apps/web/coverage/
+apps/web/.vercel/
+apps/web/*.tsbuildinfo
+apps/web/next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Flutter / Dart (apps/mobile)
+apps/mobile/.dart_tool/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/.packages
+apps/mobile/.pub-cache/
+apps/mobile/.pub/
+apps/mobile/build/
+apps/mobile/coverage/
+apps/mobile/android/.gradle/
+apps/mobile/android/captures/
+apps/mobile/android/local.properties
+apps/mobile/android/app/debug/
+apps/mobile/android/app/profile/
+apps/mobile/android/app/release/
+apps/mobile/android/key.properties
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/ios/Flutter/Flutter.framework
+apps/mobile/ios/Flutter/Flutter.podspec
+apps/mobile/ios/Flutter/Generated.xcconfig
+apps/mobile/ios/Flutter/ephemeral/
+apps/mobile/ios/Runner.xcworkspace/xcuserdata/
+apps/mobile/ios/Runner.xcodeproj/xcuserdata/
+apps/mobile/ios/Runner.xcodeproj/project.xcworkspace/xcuserdata/
+apps/mobile/macos/Flutter/ephemeral/
+apps/mobile/lib/**/*.g.dart
+apps/mobile/lib/**/*.freezed.dart
+
+# Logs & temporary files
+*.log
+tmp/
+temp/
+.cache/
