@@ -85,5 +85,11 @@ jobs:
           supabase start
           supabase db reset
           supabase test db
-      - name: Check Edge Functions
-        run: deno check supabase/functions/health/index.ts
+      - name: Type-check & unit test Edge Functions
+        run: |
+          deno check supabase/functions/health/index.ts \
+            supabase/functions/admin-invite-user/index.ts \
+            supabase/functions/admin-revoke-invite/index.ts \
+            supabase/functions/admin-manage-role/index.ts \
+            supabase/functions/coach-assignment-manage/index.ts
+          deno test supabase/functions/_shared/auth_test.ts

@@ -37,11 +37,13 @@
 ## 3. Authentication & Session Security
 
 - **Identity Provider:** Supabase Auth.
-- **Passwords (if enabled via `OD-07`):** Minimum length & leaked-password protection enabled in Supabase Auth settings.
+- **Onboarding & Auth Methods (`OD-07` resolved):** **Invite-only email/password authentication** for the initial release. Set `enable_signup = false` in `supabase/config.toml` and in hosted Supabase Auth dashboard settings so unrestricted public registration is blocked at the API level (not just hidden in the UI). Google, Apple, and phone OTP auth are deferred.
+- **Password Policy:** Enforce minimum length (≥ 10 characters recommended), complexity guidelines, and leaked-password protection in Supabase Auth settings.
 - **MFA Policy:**
-  - `org_owner`, `org_admin`, `branch_admin`: **Mandatory TOTP MFA (`aal2`)** enforced both in Next.js middleware/layouts and inside PostgreSQL RLS helper functions (`(auth.jwt() ->> 'aal') = 'aal2'`).
-  - `coach`: Strongly recommended (decision to mandate tracked with `OD-07`).
+  - `org_owner`, `org_admin`, `branch_admin`: **Mandatory TOTP MFA (`aal2`)** enforced both in Next.js middleware/layouts and inside PostgreSQL RLS helper functions (`app_private.is_mfa_verified()`).
+  - `coach`: Strongly recommended (optional in initial release; revisit before M7).
   - `customer`: Optional opt-in MFA.
+- **Global Security Settings (`OD-06` resolved):** Only `org_owner` (`aal2`) may modify organization-level configuration, security policies, or `org_owner`/`org_admin` role assignments. `branch_admin` is explicitly denied.
 - **Session Storage:**
   - **Web Admin:** HTTP-only, `Secure`, `SameSite=Lax` cookies via `@supabase/ssr`. Never store tokens in `localStorage`.
   - **Mobile (Flutter):** Encrypted keystore (`EncryptedSharedPreferences` / Android Keystore on Android, Keychain on iOS).
@@ -127,8 +129,9 @@
 - Account deletion requests, approvals, and completions.
 - Broadcast notifications and bulk data exports.
 
-### Log Protection
-- `audit_logs` is append-only (UPDATE/DELETE blocked via DB trigger & grants).
+### Log Protection & Visibility Scoping
+- `audit_logs` is append-only (UPDATE/DELETE blocked via DB trigger & revoked grants).
+- Every log carries a typed `log_category` (`operational`, `security`, `auth`, `ownership`, `system`). `branch_admin` RLS permits reading **only** `operational` events in their assigned branch excluding `org_owner`/`org_admin` actions. `org_owner` retains full org-wide audit visibility.
 - Redact secrets, tokens, passwords, and unnecessary health/photo content from `before_state_jsonb`/`after_state_jsonb`.
 - Store `ip_hash` rather than raw IP where feasible; finalize retention window under `OD-14`.
 

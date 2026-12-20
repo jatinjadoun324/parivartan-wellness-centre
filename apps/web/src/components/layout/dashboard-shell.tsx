@@ -5,26 +5,29 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   Building2,
-  CreditCard,
+  ClipboardList,
   LayoutDashboard,
+  MailPlus,
   Menu,
   Shield,
   Users,
   X,
 } from "lucide-react";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 
 export interface NavItem {
   label: string;
   href: string;
-  icon: "overview" | "branches" | "users" | "memberships" | "security";
+  icon: "overview" | "branches" | "members" | "invitations" | "assignments" | "audit";
 }
 
 export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
   { label: "Overview", href: "/overview", icon: "overview" },
   { label: "Branches", href: "/branches", icon: "branches" },
-  { label: "Members & Coaches", href: "/members", icon: "users" },
-  { label: "Memberships & Payments", href: "/memberships", icon: "memberships" },
-  { label: "Audit & Security", href: "/security", icon: "security" },
+  { label: "Members & Coaches", href: "/members", icon: "members" },
+  { label: "Invitations", href: "/invitations", icon: "invitations" },
+  { label: "Coach Assignments", href: "/assignments", icon: "assignments" },
+  { label: "Audit Logs", href: "/audit-logs", icon: "audit" },
 ] as const;
 
 function NavIcon({ name }: { name: NavItem["icon"] }) {
@@ -33,11 +36,13 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
       return <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "branches":
       return <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
-    case "users":
+    case "members":
       return <Users className="h-4 w-4 shrink-0" aria-hidden="true" />;
-    case "memberships":
-      return <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />;
-    case "security":
+    case "invitations":
+      return <MailPlus className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "assignments":
+      return <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "audit":
       return <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />;
   }
 }
@@ -46,12 +51,16 @@ export interface DashboardShellProps {
   children: ReactNode;
   navItems?: readonly NavItem[];
   branchLabel?: string;
+  roleLabel?: string;
+  userName?: string;
 }
 
 export function DashboardShell({
   children,
   navItems = DEFAULT_ADMIN_NAV,
-  branchLabel = "Branch scope not loaded (M0)",
+  branchLabel = "All Branches",
+  roleLabel = "Admin",
+  userName,
 }: DashboardShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -96,18 +105,17 @@ export function DashboardShell({
         })}
       </nav>
 
-      <div className="border-t border-white/10 px-5 py-4 text-xs text-white/70">
-        {branchLabel}
+      <div className="border-t border-white/10 px-5 py-4 text-xs text-white/75">
+        {userName ? <p className="font-medium text-white">{userName}</p> : null}
+        <p className="mt-0.5">{branchLabel}</p>
       </div>
     </div>
   );
 
   return (
     <div className="flex min-h-screen bg-parivartan-surface text-parivartan-charcoal">
-      {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
 
-      {/* Mobile drawer */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="w-64 shrink-0 shadow-xl">{sidebarContent}</div>
@@ -121,8 +129,8 @@ export function DashboardShell({
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-parivartan-border bg-white px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="flex h-16 items-center justify-between gap-3 border-b border-parivartan-border bg-white px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
@@ -131,13 +139,16 @@ export function DashboardShell({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="text-sm font-medium text-parivartan-muted">
+            <span className="truncate text-sm font-medium text-parivartan-muted">
               {branchLabel}
             </span>
           </div>
-          <span className="rounded-full bg-parivartan-orange-light px-3 py-1 text-xs font-medium text-parivartan-orange">
-            M0 Scaffold
-          </span>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <span className="rounded-full bg-parivartan-orange-light px-3 py-1 text-xs font-medium text-parivartan-orange">
+              {roleLabel}
+            </span>
+            <SignOutButton />
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>

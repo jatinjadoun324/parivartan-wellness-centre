@@ -1,7 +1,7 @@
 # PARIVARTAN — Role & Location Permission Matrix
 
-> **Status:** Draft v1.0 — Enforced at the **PostgreSQL RLS** and **Edge Function** layers (UI hiding is strictly convenience, never security).  
-> **Default Principle:** **Deny by default, least privilege.** Unresolved boundary choices are flagged with `OD-*` IDs and default to the **most restrictive** option until approved.
+> **Status:** v1.1 — Updated with finalized `OD-04`, `OD-06`, and `OD-07` decisions. Enforced at the **PostgreSQL RLS** and **Edge Function** layers (UI hiding is strictly convenience, never security).  
+> **Default Principle:** **Deny by default, least privilege.** Remaining unresolved boundary choices are flagged with `OD-*` IDs and default to the **most restrictive** option until approved.
 
 ---
 
@@ -10,10 +10,15 @@
 | Role Key | Client | Location Scope | MFA Requirement |
 |---|---|---|---|
 | `customer` | Mobile App | Own records; `home_branch_id` | Optional (user opt-in) |
-| `coach` | Mobile App | Assigned branch(es); **assigned customers only** (default pending `OD-04`) | Strongly recommended (enforce policy per `SECURITY.md`) |
-| `branch_admin` | Web Admin Dashboard | **Single assigned `branch_id`** (unless granted multiple branch assignments) | **Mandatory (`aal2`)** |
-| `org_admin` | Web Admin Dashboard | **All branches** within organization (`branch_id IS NULL`) | **Mandatory (`aal2`)** |
-| `org_owner` | Web Admin Dashboard | **All branches** + ownership/governance controls (`branch_id IS NULL`) | **Mandatory (`aal2`)** |
+| `coach` | Mobile App | Assigned branch(es); **explicitly assigned customers only** (`OD-04` resolved — cannot browse other branch customers) | Recommended (policy review before M7) |
+| `branch_admin` | Web Admin Dashboard | **Assigned `branch_id` only** (`OD-06` resolved — no cross-branch access, no Org Owner/Admin management, no global security settings, no unrestricted org reports) | **Mandatory (`aal2`)** |
+| `org_admin` | Web Admin Dashboard | **All branches** within organization (`branch_id IS NULL`); cannot manage `org_owner` or ownership settings | **Mandatory (`aal2`)** |
+| `org_owner` | Web Admin Dashboard | **All branches** + full organization, security & ownership controls (`branch_id IS NULL`) | **Mandatory (`aal2`)** |
+
+**Onboarding Policy (`OD-07` resolved):**
+- Public self-registration is **disabled** (`enable_signup = false`).
+- All accounts use **invite-only email/password authentication** (Google, Apple, and phone OTP deferred to a later milestone).
+- Invite authority: `branch_admin` → `customer`/`coach` in own branch only; `org_admin` → `customer`/`coach`/`branch_admin` across org; `org_owner` → all roles.
 
 **Dual-Role Support:** A user may hold multiple active rows in `user_role_assignments` (e.g., a `coach` who is also a `customer`). Permissions are the union of valid active scopes, while `coach` access to *other* users' data still requires active assignment and branch matching.
 
@@ -38,24 +43,26 @@
 | Resource / Action | `customer` | `coach` | `branch_admin` (AAL2) | `org_admin` (AAL2) | `org_owner` (AAL2) |
 |---|---|---|---|---|---|
 | **Organizations** — Read | Own org (basic) | Own org (basic) | Own org (basic) | All (Org) | All (Org) |
-| **Organizations** — Update settings | — | — | — | — | All (Org) via EF |
-| **Branches** — Read | Active branches (basic) | Own/active branches | Own Branch (+ basic list for transfers) | All (Org) | All (Org) |
+| **Organizations** — Update settings / global security | — | — | — | — | All (Org) via EF |
+| **Branches** — Read | Own active branch (basic) | Own active branch (basic) | **Own Branch only** (`OD-06`) | All (Org) | All (Org) |
 | **Branches** — Create / Archive | — | — | — | All (Org) | All (Org) |
-| **Branches** — Update details | — | — | Own Branch (non-status fields; `OD-06`) | All (Org) | All (Org) |
-| **Profiles** — Read | Self | Self + Assigned | Self + Own Branch | All (Org) | All (Org) |
-| **Profiles** — Update | Self (safe fields only*) | Self (safe fields only*) | Own Branch non-admin (EF for email/status) | All (Org) except Owner | All (Org) |
+| **Branches** — Update details | — | — | Own Branch (non-status fields) | All (Org) | All (Org) |
+| **Profiles** — Read | Self | Self + **Assigned customers only** (`OD-04`) | Self + **Own Branch non-org-admin users** (`OD-06`) | All (Org) | All (Org) |
+| **Profiles** — Update | Self (safe fields only*) | Self (safe fields only*) | Own Branch `customer`/`coach` (EF for email/status) | All (Org) except `org_owner` | All (Org) |
+| **User Invitations** — Read | — | — | Own Branch (`customer`/`coach`) | All (Org) | All (Org) |
+| **User Invitations** — Create / Revoke (`OD-07`) | — | — | Own Branch (`customer`/`coach`) via EF | All (Org, except `org_owner`) via EF | All (Org) via EF |
 | **Role Assignments** — Read | Self | Self | Own Branch (`customer`/`coach`) | All (Org) | All (Org) |
 | **Role Assignments** — Grant/Revoke `customer`/`coach` | — | — | Own Branch via EF (`OD-06`) | All (Org) via EF | All (Org) via EF |
 | **Role Assignments** — Grant/Revoke `branch_admin` | — | — | — | All (Org) via EF | All (Org) via EF |
 | **Role Assignments** — Grant/Revoke `org_admin`/`org_owner` | — | — | — | — | All (Org) via EF |
-| **Coach–Customer Assignments** — Read | Self (my coach) | Assigned | Own Branch | All (Org) | All (Org) |
-| **Coach–Customer Assignments** — Manage | — | — | Own Branch | All (Org) | All (Org) |
+| **Coach–Customer Assignments** — Read | Self (my active coach) | Assigned (active only) | Own Branch (active + full history) | All (Org, active + history) | All (Org, active + history) |
+| **Coach–Customer Assignments** — Assign / Reassign | — | — | **Own Branch** via EF (`OD-04`, `OD-06`; 1 active coach/customer, history preserved) | All (Org) via EF | All (Org) via EF |
 | **Branch Transfers** — Request | Self (`OD-05`) | — | Own Branch (source) | All (Org) | All (Org) |
 | **Branch Transfers** — Approve & Execute | — | — | TBD (`OD-05`, default —) | All (Org) via EF | All (Org) via EF |
 | **Membership Plans** — Read | Active (Org + Own Branch) | Active (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
 | **Membership Plans** — Create / Update | — | — | TBD (`OD-06`, default —) | All (Org) | All (Org) |
-| **Memberships** — Read | Self | Assigned (status only, no billing; `OD-04`) | Own Branch | All (Org) | All (Org) |
-| **Memberships** — Create Manual / Renew | — | — | Own Branch via EF (`OD-06`) | All (Org) via EF | All (Org) via EF |
+| **Memberships** — Read | Self | Assigned (status only, no billing; `OD-04`) | **Own Branch** (`OD-06`) | All (Org) | All (Org) |
+| **Memberships** — Create Manual / Renew | — | — | **Own Branch** via EF (`OD-06`) | All (Org) via EF | All (Org) via EF |
 | **Memberships** — Initiate Online Purchase | Self via EF | — | — | — | — |
 | **Membership Status History** — Read | Self | — | Own Branch | All (Org) | All (Org) |
 | **Membership Status History** — Mutate | — (System/EF only) | — | — | — | — |
@@ -66,11 +73,11 @@
 | **Refunds** — Read | Self | — | Own Branch | All (Org) | All (Org) |
 | **Refunds** — Request | Self (support flow TBD `OD-03`) | — | Own Branch via EF | All (Org) via EF | All (Org) via EF |
 | **Refunds** — Approve & Execute | — | — | TBD (`OD-03`, default —) | All (Org) via EF | All (Org) via EF |
-| **Daily Wellness Logs** — Read | Self | Assigned (`OD-04`) | — (default privacy; `OD-06`) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) |
+| **Daily Wellness Logs** — Read | Self | **Assigned only** (`OD-04`) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) |
 | **Daily Wellness Logs** — Create / Update | Self (`OD-08`) | — | — | — | — |
-| **Private Food Gallery** — Read & View Signed URL | Self | Assigned via EF (`OD-04`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) |
+| **Private Food Gallery** — Read & View Signed URL | Self | **Assigned only** via EF (`OD-04`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) |
 | **Private Food Gallery** — Upload / Delete | Self via EF | — | — | — | — |
-| **Coach Feedback** — Read | Self | Assigned (authored + customer thread) | — (default deny; `OD-06`) | — | — |
+| **Coach Feedback** — Read | Self | **Assigned only** (authored + customer follow-up thread; `OD-04`) | — (default deny unless approved) | — | — |
 | **Coach Feedback** — Create / Update | — (Mark `read_at` Self) | Assigned | — | — | — |
 | **Club Sessions** — Read | Published (Own Branch) | Own Branch | Own Branch | All (Org) | All (Org) |
 | **Club Sessions** — Create / Update / Cancel | — | — | Own Branch | All (Org) | All (Org) |
@@ -91,10 +98,10 @@
 | **Point Ledger** — Read | Self | Assigned (optional; `OD-04`) | Own Branch | All (Org) | All (Org) |
 | **Point Ledger** — Adjust / Award | — | — | TBD (`OD-10`, default —) | All (Org) via EF | All (Org) via EF |
 | **Notifications** — Read / Mark Read | Self | Self | Self | Self | Self |
-| **Notifications** — Broadcast Send | — | — | Own Branch via EF | All (Org) via EF | All (Org) via EF |
+| **Notifications** — Broadcast / Announcements | — | — | **Own Branch** via EF (`OD-06`) | All (Org) via EF | All (Org) via EF |
 | **Device Tokens & Preferences** | Self | Self | Self | Self | Self |
-| **Business Analytics** — Read | — | — | Own Branch | All (Org) | All (Org) |
-| **Audit Logs** — Read | — | — | Own Branch (non-secret subset; `OD-06`) | All (Org) | All (Org) |
+| **Business Analytics** — Read | — | — | **Own Branch only** (`OD-06`; no unrestricted org reports) | All (Org) | All (Org) |
+| **Audit Logs** — Read | — | — | **Own Branch `operational` logs only** (excludes `security`, `auth`, `ownership`, `system`, `org_owner`/`org_admin` actions, & other branches) | All (Org) except `ownership` | **Full Org** (all categories) |
 | **Audit Logs** — Write / Update / Delete | — (System/EF only) | — | — | — | — |
 | **Account Deletion Requests** — Create | Self via EF | Self via EF | Self via EF | Self via EF | Self via EF |
 | **Account Deletion Requests** — Review / Execute | — | — | — (org privacy ops only) | All (Org) via EF | All (Org) via EF |

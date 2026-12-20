@@ -1,24 +1,104 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/application/auth_controller.dart';
+import '../../features/auth/domain/auth_state.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/unauthorized_screen.dart';
 import '../../features/bootstrap/presentation/bootstrap_screen.dart';
+import '../../features/bootstrap/presentation/customer_home_screen.dart';
+import '../../features/coach_workspace/presentation/coach_customers_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
 
 /// Application route constants.
 abstract final class AppRoutes {
   static const String bootstrap = '/';
+  static const String login = '/login';
+  static const String unauthorized = '/unauthorized';
+  static const String customerHome = '/customer';
+  static const String coachHome = '/coach';
+  static const String profile = '/profile';
 }
 
-/// Declarative router powered by GoRouter.
-/// M1 will attach auth state, role (`customer` vs `coach`), and account
-/// deletion redirect guards here.
+/// Declarative GoRouter reacting to Supabase Auth state and active mobile role
+/// (`customer` vs `coach`, with switcher for dual-role users).
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final authAsync = ref.watch(authControllerProvider);
+  final activeWorkspace = ref.watch(activeWorkspaceProvider);
+
   return GoRouter(
     initialLocation: AppRoutes.bootstrap,
+    redirect: (context, state) {
+      final location = state.matchedLocation;
+
+      if (authAsync.isLoading) return null;
+
+      final snapshot = authAsync.valueOrNull;
+      if (snapshot == null || !snapshot.isConfigured) {
+        return location == AppRoutes.bootstrap ? null : AppRoutes.bootstrap;
+      }
+
+      if (!snapshot.isAuthenticated) {
+        return location == AppRoutes.login ? null : AppRoutes.login;
+      }
+
+      if (!snapshot.hasAnyMobileRole) {
+        return location == AppRoutes.unauthorized
+            ? null
+            : AppRoutes.unauthorized;
+      }
+
+      final workspace = activeWorkspace ?? snapshot.defaultWorkspace;
+      final targetHome = workspace == MobileWorkspace.coach
+          ? AppRoutes.coachHome
+          : AppRoutes.customerHome;
+
+      if (location == AppRoutes.profile) return null;
+      if (location == AppRoutes.login ||
+          location == AppRoutes.bootstrap ||
+          location == AppRoutes.unauthorized) {
+        return targetHome;
+      }
+
+      if (location == AppRoutes.coachHome && !snapshot.hasCoachRole) {
+        return AppRoutes.customerHome;
+      }
+      if (location == AppRoutes.customerHome && !snapshot.hasCustomerRole) {
+        return AppRoutes.coachHome;
+      }
+
+      return null;
+    },
     routes: [
       GoRoute(
         path: AppRoutes.bootstrap,
         name: 'bootstrap',
         builder: (context, state) => const BootstrapScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        name: 'login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.unauthorized,
+        name: 'unauthorized',
+        builder: (context, state) => const UnauthorizedMobileScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.customerHome,
+        name: 'customerHome',
+        builder: (context, state) => const CustomerHomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.coachHome,
+        name: 'coachHome',
+        builder: (context, state) => const CoachCustomersScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.profile,
+        name: 'profile',
+        builder: (context, state) => const ProfileScreen(),
       ),
     ],
   );

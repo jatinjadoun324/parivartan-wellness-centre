@@ -1,6 +1,6 @@
 # PARIVARTAN — System Architecture
 
-> **Status:** Draft v1.0 — Awaiting approval before implementation.  
+> **Status:** Approved v1.1 — M0 scaffold complete; `OD-04`, `OD-06`, and `OD-07` finalized for Milestone M1 planning (see [M1_IMPLEMENTATION_PLAN.md](M1_IMPLEMENTATION_PLAN.md)).  
 > **Aligned with:** [PROJECT_RULES.md](PROJECT_RULES.md), [PRD.md](PRD.md), [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md), [PERMISSIONS.md](PERMISSIONS.md), [SECURITY.md](SECURITY.md), [API_DOCUMENTATION.md](API_DOCUMENTATION.md), [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
@@ -308,6 +308,10 @@ stateDiagram-v2
 | ADR-005 | All customer images in private buckets + signed URLs + magic-byte validation | Protects sensitive health/wellness imagery and blocks disguised malicious uploads |
 | ADR-006 | Minor-unit `BIGINT` storage for all monetary amounts | Eliminates floating-point rounding bugs across calculations, taxes, and refunds |
 | ADR-007 | Gateway adapter abstraction behind Edge Functions | Allows `OD-01` payment provider selection without changing core membership/payment schema |
+| ADR-008 | Invite-only email/password Auth (`enable_signup = false`) + `user_invitations` audit table (`OD-07`) | Eliminates unrestricted public registration; ties every account to an explicit org/branch/role invitation created by an authorized admin |
+| ADR-009 | Strictly assigned-only coach RLS via `coach_customer_assignments` (`OD-04`) with DB-enforced 1 active coach per customer | Enforces least privilege in PostgreSQL; preserves full reassignment history via `is_active = false` + timestamps/actors |
+| ADR-010 | Branch-isolated `branch_admin` RLS excluding `org_owner`/`org_admin`, global settings, and other branches (`OD-06`) | Prevents lateral cross-branch access and upward privilege escalation at the DB boundary |
+| ADR-011 | Explicit `audit_log_category` enum on `audit_logs` (`operational`, `security`, `auth`, `ownership`, `system`) | Guarantees deterministic RLS filtering so `branch_admin` can never see security, auth, ownership, or `org_owner` events |
 
 ---
 
@@ -318,7 +322,7 @@ Feature coding begins **only after stakeholder approval** of this documentation 
 | Phase | Milestone | Scope | Blocking ODs | Exit Gate |
 |---|---|---|---|---|
 | **M0** | Foundation & Repo Setup | Monorepo scaffold, Supabase local setup, CI pipelines, env templates, initial migrations (`0001`–`0002`), Flutter & Next.js skeletons with brand tokens | `OD-16`, `OD-17` | CI passes; local Supabase boots; empty apps build (Android, iOS check, Web) |
-| **M1** | Identity, Multi-Location & RBAC | Auth flows, MFA enforcement for web admins, `organizations`, `branches`, `profiles`, `user_role_assignments`, `coach_customer_assignments`, RLS + pgTAP tests, audit log infra | `OD-04`, `OD-06`, `OD-07` | Automated RLS isolation tests pass for all 5 roles across 2+ synthetic branches |
+| **M1** | Identity, Multi-Location & RBAC | Invite-only email/password auth, mandatory MFA for web admins, `organizations`, `branches`, `profiles`, `user_role_assignments`, `user_invitations`, `coach_customer_assignments`, `audit_logs`, strict RLS + pgTAP tests | `OD-04`, `OD-06`, `OD-07` (**Resolved**) | Automated RLS isolation tests pass for all 5 roles across 2+ synthetic branches ([M1_IMPLEMENTATION_PLAN.md](M1_IMPLEMENTATION_PLAN.md)) |
 | **M2** | Memberships & Payments | Plans, manual memberships, online checkout adapter, webhook verification, reconciliation job, expiry job, renewals, payment history, refunds, receipts | `OD-01`, `OD-02`, `OD-03` | Webhook HMAC, idempotency, mismatch rejection & manual membership tests pass in sandbox |
 | **M3** | Core Wellness & Coaching | Daily wellness tracker, private Food Gallery (upload/validate/signed URL pipeline), coach feedback, coach mobile workspace | `OD-08`, `OD-09`, `OD-15` | Malicious/oversized upload rejection verified; unauthorized signed URL requests blocked |
 | **M4** | Sessions, Events & Content | Club session bookings (atomic capacity/waitlist), org/branch events & marathons, exercise & yoga library, healthy recipes | `OD-11`, `OD-12` | Concurrent booking stress test shows zero overbooking |

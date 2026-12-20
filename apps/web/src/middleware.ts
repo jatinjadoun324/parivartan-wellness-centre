@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 
-const PUBLIC_PATHS = new Set(["/login", "/mfa", "/unauthorized"]);
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/mfa",
+  "/unauthorized",
+  "/auth/callback",
+  "/auth/set-password",
+]);
 
 /**
  * Refreshes Supabase SSR session cookies and guards dashboard routes.

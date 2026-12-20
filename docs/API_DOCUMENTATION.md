@@ -156,8 +156,20 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 ### 3.3 Administration, Transfers & Account Lifecycle
 
 #### `POST /admin-invite-user`
-- **Auth:** `branch_admin` (own branch, `customer`/`coach` only per `OD-06`), `org_admin` (+ `branch_admin`), `org_owner` (all roles), all `aal2`.
-- **Purpose:** Creates/invites Auth user, creates `profiles` + `user_role_assignments`, writes `audit_logs`.
+- **Auth:** `branch_admin` (own branch, `customer`/`coach` only per `OD-06` & `OD-07`), `org_admin` (any branch, `customer`/`coach`/`branch_admin`), `org_owner` (all roles), all `aal2`.
+- **Purpose:** Creates an invite record in `user_invitations`, invites Auth user via `auth.admin.inviteUserByEmail()` (since public signup is disabled), creates `profiles` (`status = 'invited'`) + `user_role_assignments` (`is_active = true` or activated upon invite acceptance — see `M1_IMPLEMENTATION_PLAN.md`), and writes `audit_logs`.
+
+#### `POST /admin-revoke-invite`
+- **Auth:** Same hierarchy as `admin-invite-user`, all `aal2`.
+- **Purpose:** Marks a pending `user_invitations` row as `revoked`, disables/cleans unaccepted Auth invite identity, revokes unaccepted role assignment, and writes `audit_logs`.
+
+#### `POST /admin-manage-role`
+- **Auth:** `branch_admin` (own branch, `customer`/`coach` suspend/reactivate only), `org_admin` (+ `branch_admin`), `org_owner` (all roles, last-owner protected), all `aal2`.
+- **Purpose:** Grants or revokes `user_role_assignments` (never allowed via direct client writes) and writes `audit_logs`.
+
+#### `POST /coach-assignment-manage`
+- **Auth:** `branch_admin` (own branch, `aal2` — `OD-04`, `OD-06`), `org_admin` / `org_owner` (`aal2`).
+- **Purpose:** Assigns or reassigns a customer to a coach **within the same `(organization_id, branch_id)`**, deactivates previous assignment if reassigning, and writes `audit_logs`.
 
 #### `POST /branch-transfer-process`
 - **Auth:** `org_admin` / `org_owner` (`aal2`; `branch_admin` permissions pending `OD-05`).
