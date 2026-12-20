@@ -1,3 +1,4 @@
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { StatusCard } from "@/components/ui/status-card";
 
 export default function UnauthorizedPage() {
@@ -9,7 +10,9 @@ export default function UnauthorizedPage() {
           title="Insufficient Permissions"
           description="Your account does not hold an active administrative role for this workspace. Contact your Organization Owner if you believe this is an error."
           tone="neutral"
-        />
+        >
+          <SignOutButton />
+        </StatusCard>
       </div>
     </main>
   );
