@@ -6,10 +6,14 @@ import { useState, type ReactNode } from "react";
 import {
   Building2,
   ClipboardList,
+  CreditCard,
   LayoutDashboard,
   MailPlus,
   Menu,
+  ReceiptIndianRupee,
+  Settings,
   Shield,
+  Tag,
   Users,
   X,
 } from "lucide-react";
@@ -18,7 +22,17 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 export interface NavItem {
   label: string;
   href: string;
-  icon: "overview" | "branches" | "members" | "invitations" | "assignments" | "audit";
+  icon:
+    | "overview"
+    | "branches"
+    | "members"
+    | "invitations"
+    | "assignments"
+    | "plans"
+    | "memberships"
+    | "payments"
+    | "tax"
+    | "audit";
 }
 
 export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
@@ -27,6 +41,10 @@ export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
   { label: "Members & Coaches", href: "/members", icon: "members" },
   { label: "Invitations", href: "/invitations", icon: "invitations" },
   { label: "Coach Assignments", href: "/assignments", icon: "assignments" },
+  { label: "Plans", href: "/plans", icon: "plans" },
+  { label: "Memberships", href: "/memberships", icon: "memberships" },
+  { label: "Payments", href: "/payments", icon: "payments" },
+  { label: "Tax & GST Settings", href: "/tax-settings", icon: "tax" },
   { label: "Audit Logs", href: "/audit-logs", icon: "audit" },
 ] as const;
 
@@ -42,6 +60,14 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
       return <MailPlus className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "assignments":
       return <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "plans":
+      return <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "memberships":
+      return <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "payments":
+      return <ReceiptIndianRupee className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "tax":
+      return <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "audit":
       return <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />;
   }
