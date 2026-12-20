@@ -91,5 +91,13 @@ jobs:
             supabase/functions/admin-invite-user/index.ts \
             supabase/functions/admin-revoke-invite/index.ts \
             supabase/functions/admin-manage-role/index.ts \
-            supabase/functions/coach-assignment-manage/index.ts
-          deno test supabase/functions/_shared/auth_test.ts
+            supabase/functions/coach-assignment-manage/index.ts \
+            supabase/functions/payment-create-order/index.ts \
+            supabase/functions/payment-webhook/index.ts \
+            supabase/functions/payment-reconcile/index.ts \
+            supabase/functions/membership-create-manual/index.ts \
+            supabase/functions/membership-freeze-manage/index.ts \
+            supabase/functions/membership-schedule-downgrade/index.ts \
+            supabase/functions/membership-auto-renew/index.ts \
+            supabase/functions/membership-expiry-job/index.ts
+          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts
