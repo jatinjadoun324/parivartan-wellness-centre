@@ -39,8 +39,8 @@
 | Role Key | Display Name | Primary App | Scope |
 |---|---|---|---|
 | `customer` | Customer | Mobile (Android / iOS) | Own data; home branch context |
-| `coach` | Coach | Mobile (Android / iOS) | Assigned customers within assigned branch(es) (`OD-04`) |
-| `branch_admin` | Branch Admin | Web Admin Dashboard | Single assigned branch (with org-level read where permitted; `OD-06`) |
+| `coach` | Coach | Mobile (Android / iOS) | Assigned customers **only** within assigned branch(es) (`OD-04` resolved) |
+| `branch_admin` | Branch Admin | Web Admin Dashboard | Operational authority restricted to assigned branch only (`OD-06` resolved) |
 | `org_admin` | Organization Admin | Web Admin Dashboard | All branches within the organization |
 | `org_owner` | Organization Owner | Web Admin Dashboard | Full organization control, ownership & billing settings |
 
@@ -51,9 +51,11 @@ Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
 ## 4. Functional Scope by Domain
 
 ### 4.1 Authentication, Profiles & Account Lifecycle
-- Secure authentication via Supabase Auth (sign-in methods finalized in `OD-07`).
+- **Invite-only onboarding with email/password authentication** via Supabase Auth (`OD-07` resolved). Unrestricted public self-registration is **disabled** in both app UI and Supabase Auth backend config (`enable_signup = false`).
+- Organization Owners, Organization Admins, and authorized Branch Admins (within their own branch for `customer` and `coach` roles) invite users via privileged Edge Function.
+- Google Sign-In, Apple Sign-In, and phone OTP authentication are deferred to a later milestone.
 - User profile management (basic identity, home branch reference, notification preferences, consents).
-- MFA **mandatory** for privileged roles (`org_owner`, `org_admin`, `branch_admin`; optional/TBD for `coach` per `SECURITY.md`).
+- MFA **mandatory** for privileged roles (`org_owner`, `org_admin`, `branch_admin`; optional/recommended for `coach` per `SECURITY.md`).
 - Account deletion request & fulfillment workflow compliant with retention obligations (`OD-14`).
 
 ### 4.2 Multi-Location & Branch Transfers
@@ -176,10 +178,10 @@ All documents reference the exact IDs below. Approval or resolution is required 
 | `OD-01` | Payment gateway provider (e.g., Razorpay/Stripe/PayU), currency, and tax/GST invoicing requirements | Memberships & Payments | Open |
 | `OD-02` | Membership lifecycle rules (grace period, pause/freeze, upgrade/downgrade, proration, auto-renewal, backdating manual memberships) | Memberships | Open |
 | `OD-03` | Refund policy (full/partial, gateway vs manual, impact on membership status, branch admin authority limits) | Payments & Refunds | Open |
-| `OD-04` | Coach visibility scope (assigned customers only vs entire branch; access to pre-transfer history) | Coaching, Wellness, Food Gallery | Open |
+| `OD-04` | Coach visibility scope — **Assigned customers only, one active coach per customer**: coaches view permitted profile info, progress, food gallery submissions, and follow-up data solely for explicitly assigned customers and cannot browse other branch customers. Branch Admins assign/reassign customers to coaches while preserving full assignment history (enforced by DB partial unique index). *(Pre-transfer history rules remain under `OD-05`.)* | Coaching, Wellness, Food Gallery | **Resolved** |
 | `OD-05` | Branch transfer policy (who initiates/approves, historical record attribution, cross-branch booking rules) | Multi-location | Open |
-| `OD-06` | Branch Admin authority boundaries (plan creation, refunds, content publishing, analytics scope, user/role assignment) | Admin Dashboard & RBAC | Open |
-| `OD-07` | Auth & onboarding methods (email/password, phone OTP, Google/Apple Sign-In; self-signup vs invite-only) | Auth & Onboarding | Open |
+| `OD-06` | Branch Admin authority boundaries — **Operational authority restricted to assigned branch**: manage customers, coaches, coach assignments, memberships, payments, sessions, events, announcements, and branch-level analytics. **Audit logs:** non-security `operational` events in own branch only (no `org_owner`, global security, auth/authz, or other-branch logs). **Cannot** access/modify other branches' data, manage Organization Owners/Org Admins, change global security settings, or view unrestricted org-wide reports. Org Owner retains full org-wide authority & audit visibility. *(Refund approval limits still refined in `OD-03`; private food gallery admin visibility remains default-deny under `OD-09`.)* | Admin Dashboard & RBAC | **Resolved** |
+| `OD-07` | Auth & onboarding methods — **Invite-only email/password authentication** for initial release. Org Admins/Owners and authorized Branch Admins invite users; no public self-registration for Customers or Coaches. Google, Apple, and phone OTP deferred to a later milestone. | Auth & Onboarding | **Resolved** |
 | `OD-08` | Daily wellness tracker fields, units, and past-day edit window | Wellness Tracker | Open |
 | `OD-09` | Food gallery policies (daily limits, max file size, allowed formats, retention period, whether admins can ever view customer photos) | Private Food Gallery | Open |
 | `OD-10` | Rewards & participation points rules (earning events, point values, caps, expiry, redemption, manual adjustment) | Rewards | Open |

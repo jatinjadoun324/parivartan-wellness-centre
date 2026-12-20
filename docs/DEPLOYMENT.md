@@ -60,15 +60,18 @@ Commit **only** `.env.example` with empty placeholders. Never commit `.env`, key
 
 ---
 
-## 4. Database Migration Workflow
+## 4. Database Migration & Local Testing Workflow
+
+Local Supabase runs via Docker Desktop + Supabase CLI (`supabase/config.toml`). GitHub Actions CI (`.github/workflows/ci.yml`) automatically runs the same `supabase start`, `supabase db reset`, `supabase test db`, and Deno Edge Function checks on pull requests and pushes to `main` and `development`.
 
 1. Create a new migration locally: `supabase migration new <descriptive_name>`.
-2. Test against clean local database: `supabase db reset` (runs all migrations + synthetic seeds).
-3. Run RLS & invariant tests: `supabase test db` (pgTAP).
-4. Regenerate TypeScript types (and Dart models if generated) and commit with the migration.
-5. Open PR → CI validates migration cleanliness & tests.
-6. Apply to **Staging** automatically on merge to `staging` (or release tag) via `supabase db push` with backup check.
-7. Apply to **Production** via gated manual approval workflow (`supabase db push`) — **expand-and-contract** pattern for breaking schema changes so older mobile app versions continue working during rollout.
+2. Start local Supabase (requires Docker Desktop running): `supabase start`.
+3. Test against clean local database: `supabase db reset` (runs all migrations + synthetic seeds).
+4. Run RLS & invariant tests: `supabase test db` (pgTAP).
+5. Regenerate TypeScript types (and Dart models if generated) and commit with the migration.
+6. Open PR → CI validates migration cleanliness & tests automatically.
+7. Apply to **Staging** automatically on merge to `staging` (or release tag) via `supabase db push` with backup check.
+8. Apply to **Production** via gated manual approval workflow (`supabase db push`) — **expand-and-contract** pattern for breaking schema changes so older mobile app versions continue working during rollout.
 
 ---
 

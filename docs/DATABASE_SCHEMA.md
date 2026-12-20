@@ -75,6 +75,7 @@ erDiagram
 | `app_role` | `'customer'`, `'coach'`, `'branch_admin'`, `'org_admin'`, `'org_owner'` |
 | `record_status` | `'active'`, `'inactive'`, `'archived'` |
 | `profile_status` | `'invited'`, `'active'`, `'suspended'`, `'pending_deletion'`, `'deleted'` |
+| `invitation_status` | `'pending'`, `'accepted'`, `'revoked'`, `'expired'` |
 | `transfer_status` | `'requested'`, `'approved'`, `'completed'`, `'rejected'`, `'cancelled'` |
 | `membership_source` | `'manual_admin'`, `'online_purchase'`, `'renewal'` |
 | `membership_status` | `'pending_payment'`, `'active'`, `'expired'`, `'cancelled'`, `'paused'`, `'refunded'` |
@@ -97,6 +98,7 @@ erDiagram
 | `notification_channel` | `'in_app'`, `'push'` |
 | `notification_status` | `'queued'`, `'sent'`, `'failed'`, `'read'` |
 | `deletion_request_status` | `'requested'`, `'in_review'`, `'scheduled'`, `'completed'`, `'cancelled'`, `'rejected'` |
+| `audit_log_category` | `'operational'`, `'security'`, `'auth'`, `'ownership'`, `'system'` |
 
 ---
 
@@ -165,7 +167,26 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 | **CHECK Constraint:** | `role IN ('org_owner','org_admin') AND branch_id IS NULL` OR `role IN ('branch_admin','coach','customer') AND branch_id IS NOT NULL` | | Prevents malformed scope |
 | **Partial Unique Indexes:** | Unique active `(user_id, organization_id, role)` WHERE `branch_id IS NULL AND is_active`; unique active `(user_id, organization_id, role, branch_id)` WHERE `branch_id IS NOT NULL AND is_active` | | Prevents duplicate grants |
 
-#### `coach_customer_assignments`
+#### `user_invitations` *(Invite-Only Onboarding Audit — `OD-07`)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL FK → `organizations(id)` | |
+| `branch_id` | `UUID` | NULLable | Composite FK `(organization_id, branch_id)` → `branches`; required for `branch_admin`/`coach`/`customer`, NULL for `org_admin`/`org_owner` |
+| `email` | `TEXT` | NOT NULL | Stored normalized (lowercase trimmed) |
+| `full_name` | `TEXT` | NOT NULL | Intended display name |
+| `intended_role` | `app_role` | NOT NULL | CHECK matches `branch_id` nullability |
+| `status` | `invitation_status` | NOT NULL DEFAULT `'pending'` | |
+| `invited_by` | `UUID` | NOT NULL FK → `profiles(id)` | Authorized admin |
+| `auth_user_id` | `UUID` | NULLable FK → `auth.users(id)` | Linked when Supabase Auth invite issued |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Default 7 days |
+| `accepted_at` | `TIMESTAMPTZ` | NULLable | |
+| `revoked_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| `revoked_at` | `TIMESTAMPTZ` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+| **Partial Unique Index:** | Unique `(organization_id, lower(email))` WHERE `status = 'pending'` | | Prevents duplicate active invites |
+
+#### `coach_customer_assignments` *(One Active Coach per Customer; Full History Retained)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
@@ -173,12 +194,14 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 | `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
 | `coach_id` | `UUID` | NOT NULL FK → `profiles(id)` | Must hold active `coach` role for branch |
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | Must hold active `customer` role for branch |
-| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
-| `assigned_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | Only one active row allowed per customer |
+| `assigned_by` | `UUID` | NOT NULL FK → `profiles(id)` | Admin responsible for assignment |
 | `assigned_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
-| `unassigned_at` | `TIMESTAMPTZ` | NULLable | |
-| `unassigned_by` | `UUID` | NULLable FK → `profiles(id)` | |
-| **Indexes:** | Partial unique active `(coach_id, customer_id)` WHERE `is_active`; index `(organization_id, branch_id, coach_id)` WHERE `is_active` | | Fast RLS lookup |
+| `unassigned_at` | `TIMESTAMPTZ` | NULLable | Set when reassigned/unassigned |
+| `unassigned_by` | `UUID` | NULLable FK → `profiles(id)` | Admin responsible for reassignment/unassignment |
+| `reason` | `TEXT` | NULLable | Optional note for assignment/reassignment |
+| **CHECK Constraint:** | `(is_active = true AND unassigned_at IS NULL AND unassigned_by IS NULL) OR (is_active = false AND unassigned_at IS NOT NULL)` | | Enforces clean lifecycle state |
+| **Indexes:** | **Partial UNIQUE `(customer_id)` WHERE `is_active = true`** (enforces 1 active coach per customer at DB level); index `(organization_id, branch_id, coach_id)` WHERE `is_active = true`; history index `(customer_id, assigned_at DESC)` | | Atomic reassignment + fast RLS lookup |
 
 #### `branch_transfers`
 | Column | Type | Constraints | Notes |
@@ -632,7 +655,8 @@ Exact rule definitions & point values remain pending `OD-10`.
 | `branch_id` | `UUID` | NULLable | Branch context when applicable |
 | `actor_id` | `UUID` | NULLable FK → `profiles(id)` | NULL for system/webhook |
 | `actor_role` | `app_role` | NULLable | Role exercised |
-| `action` | `TEXT` | NOT NULL | e.g., `membership.manual_create`, `refund.approve`, `role.grant`, `food_photo.view_by_coach` |
+| `log_category` | `audit_log_category` | NOT NULL | Drives strict RLS separation (`operational` vs `security`/`auth`/`ownership`/`system`) |
+| `action` | `TEXT` | NOT NULL | e.g., `membership.manual_create`, `coach.assign`, `role.grant`, `invite.create` |
 | `entity_type` | `TEXT` | NOT NULL | Table/domain entity |
 | `entity_id` | `UUID` | NULLable | |
 | `request_id` | `TEXT` | NULLable | Log correlation |
@@ -649,11 +673,13 @@ Exact rule definitions & point values remain pending `OD-10`.
 Keep security helper functions in a **non-exposed** schema (`app_private`) with locked `search_path = ''`, marked `STABLE SECURITY DEFINER`, and granted `EXECUTE` only to `authenticated` (never `anon` where not needed).
 
 - `app_private.current_org_id()` → caller's active `organization_id` from `profiles`.
-- `app_private.is_org_admin()` → `true` if active `user_role_assignments` has `org_owner` or `org_admin` AND JWT `aal = 'aal2'` (for privileged web access).
-- `app_private.is_org_owner()` → `true` if active `org_owner` AND `aal = 'aal2'`.
-- `app_private.is_branch_admin(p_branch_id uuid)` → `true` if active `branch_admin` for `p_branch_id` AND `aal = 'aal2'`.
+- `app_private.is_active_profile()` → `true` if caller's `profiles.status = 'active'`.
+- `app_private.is_org_owner()` → `true` if active `org_owner` AND `app_private.is_mfa_verified()` (`aal2`).
+- `app_private.is_org_admin()` → `true` if active `org_owner` or `org_admin` AND `app_private.is_mfa_verified()` (`aal2`).
+- `app_private.is_branch_admin(p_branch_id uuid)` → `true` if active `branch_admin` for `p_branch_id` AND `app_private.is_mfa_verified()` (`aal2`).
 - `app_private.can_access_branch(p_org_id uuid, p_branch_id uuid)` → `is_org_admin()` within `p_org_id` OR `is_branch_admin(p_branch_id)`.
-- `app_private.is_assigned_coach(p_customer_id uuid, p_branch_id uuid)` → `true` if active `coach` role on `p_branch_id` AND active row in `coach_customer_assignments`.
+- `app_private.target_is_org_privileged(p_user_id uuid)` → `true` if target holds active `org_owner` or `org_admin` role (used to prevent `branch_admin` from reading/modifying org leadership profiles).
+- `app_private.is_assigned_coach(p_customer_id uuid, p_branch_id uuid)` → `true` if active `coach` role on `p_branch_id` AND active row in `coach_customer_assignments` (`OD-04`).
 - `app_private.has_active_membership(p_customer_id uuid)` → helper used if `OD-12` requires active membership for bookings.
 
 > **Performance Tip:** Index `user_role_assignments (user_id, organization_id, role, branch_id) WHERE is_active` and `coach_customer_assignments (coach_id, customer_id, branch_id) WHERE is_active` so RLS predicates stay index-only lookups.
