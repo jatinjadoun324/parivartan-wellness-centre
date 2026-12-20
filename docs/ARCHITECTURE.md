@@ -99,7 +99,6 @@ parivartan-wellness-centre/
 │   │   ├── payment-reconcile/
 │   │   ├── membership-create-manual/
 │   │   ├── membership-renew/
-│   │   ├── payment-refund/
 │   │   ├── membership-expiry-job/
 │   │   ├── media-create-upload-url/
 │   │   ├── media-finalize-upload/
@@ -151,7 +150,7 @@ parivartan-wellness-centre/
 │       │   │   │   ├── membership-plans/
 │       │   │   │   ├── memberships/
 │       │   │   │   ├── payments/
-│       │   │   │   ├── refunds/
+│       │   │   │   ├── tax-settings/
 │       │   │   │   ├── sessions/
 │       │   │   │   ├── events/
 │       │   │   │   ├── content/         # Exercise/yoga library & healthy recipes
@@ -199,7 +198,7 @@ parivartan-wellness-centre/
 - **Framework:** Next.js App Router, strict TypeScript, Tailwind CSS, reusable accessible component primitives.
 - **Auth & Sessions:** `@supabase/ssr` with HTTP-only, `Secure`, `SameSite=Lax` cookies.
 - **Privileged Gate:** Next.js middleware + server layout verify active session, **AAL2 MFA status**, and allowed admin role (`org_owner`, `org_admin`, `branch_admin`). Users with `aal1` are redirected to MFA enrollment/challenge before accessing any dashboard route.
-- **Data Access:** Standard reads/CRUD go through RLS-enforced Supabase queries with generated TypeScript types. Privileged actions (manual membership creation with ledger entry, refunds, invites, branch transfer execution, account deletion, receipts) invoke validated Edge Functions.
+- **Data Access:** Standard reads/CRUD go through RLS-enforced Supabase queries with generated TypeScript types. Privileged actions (manual membership creation with ledger entry, invites, branch transfer execution, account deletion, receipts) invoke validated Edge Functions. *(No refund workflow — `OD-03`.)*
 - **Branch Context Switcher:** Org Owners/Admins can filter by `All Branches` or a specific branch. Branch Admins are strictly locked to their assigned branch in both UI and PostgreSQL RLS.
 - **Zero Service-Role Exposure:** `SUPABASE_SERVICE_ROLE_KEY` is never prefixed with `NEXT_PUBLIC_` and is not even required in the browser or standard Next.js client bundles (kept inside Supabase Edge Functions).
 
@@ -211,7 +210,7 @@ parivartan-wellness-centre/
 |---|---|---|
 | Standard scoped reads & user-owned writes (profile, wellness logs, notification read state, coach feedback) | Direct PostgREST + PostgreSQL RLS | Low latency, zero duplicated auth logic, database-enforced isolation |
 | Transactional multi-row invariants (session booking/waitlist, event registration, check-in, point awards) | PostgreSQL `SECURITY INVOKER` or tightly guarded `SECURITY DEFINER` RPCs | Atomic transactions + row-level locks prevent race conditions and overbooking |
-| Online payment order creation, webhook verification, reconciliation, refunds | Supabase Edge Functions (`service_role`) | Holds gateway secrets & HMAC verification; enforces server-side truth |
+| Online payment order creation, webhook verification, reconciliation | Supabase Edge Functions (`service_role`) | Holds gateway secrets & HMAC verification; enforces server-side truth (NO refund workflow — `OD-03`) |
 | Manual admin-created memberships & renewals | Edge Function (wrapping transactional DB RPC) | Ensures atomic membership + payment + status history + audit log creation |
 | Private image upload authorization, file signature validation & signed read URLs | Supabase Edge Functions | Enforces MIME/magic-bytes, size, checksum, authorization & short TTL |
 | User invitations, role grants, branch transfer execution, account deletion | Supabase Edge Functions | Uses Auth Admin API, validates hierarchy rules, writes immutable audit logs |
@@ -235,8 +234,10 @@ stateDiagram-v2
     Reconciling --> Failed: payment-reconcile confirms failure
     VerifiedCaptured --> ActiveMembership: Atomic DB txn: insert payments,<br/>membership -> active, status_history,<br/>audit_log, enqueue notification
     ActiveMembership --> Expired: Expiry job after ends_at
-    ActiveMembership --> RefundPending: Authorized refund request
-    RefundPending --> Refunded: Gateway refund confirmed<br/>(status effect per OD-03)
+    ActiveMembership --> Grace: Ends or renewal failed (3d grace)
+    Grace --> ActiveMembership: Verified renewal payment
+    Grace --> Expired: Grace elapsed
+    ActiveMembership --> Cancelled: Admin cancel (NO refund — OD-03)
     Failed --> ExpiredOrder: Order TTL elapsed
     OrderCreated --> ExpiredOrder: Checkout abandoned
 ```
@@ -244,7 +245,7 @@ stateDiagram-v2
 ### Key Safeguards
 1. **Idempotency:** `payment_orders.idempotency_key` prevents duplicate orders on retries; `payment_webhook_events.provider_event_id` unique constraint prevents duplicate webhook processing; `payments.provider_payment_id` unique constraint prevents double ledger insertion.
 2. **Exact Amount & Currency Matching:** Prices are always looked up from `membership_plans` on the server (never accepted from client payloads) and verified against the gateway webhook payload in minor currency units (`BIGINT`).
-3. **Gateway Adapter Pattern:** `_shared/payment-gateway/` defines a clean interface (`createOrder`, `verifyWebhookSignature`, `fetchPaymentStatus`, `issueRefund`) so `OD-01` (Razorpay / Stripe / PayU) can be plugged in without rewriting business logic.
+3. **Gateway Adapter Pattern:** `_shared/payment-gateway/` defines a clean interface (`createOrder`, `verifyWebhookSignature`, `fetchPaymentStatus`, `cancelRecurringMandate`) with Razorpay (`razorpay.ts`) and Mock (`mock.ts`) adapters so additional gateways can be added later without changing membership logic. *(No refund method — `OD-03`.)*
 4. **Manual Payments:** Cash/POS/UPI/bank transfer memberships run through `membership-create-manual` Edge Function, which records the payment with `method` + `verified_by` (admin ID) + optional reference number, writes `membership_status_history` + `audit_logs`, and sets membership active atomically.
 5. **Audit & Reconciliation:** Daily reconciliation job checks stale `pending_payment` orders against the gateway API to recover from missed webhooks.
 
@@ -259,7 +260,7 @@ stateDiagram-v2
 | `food-gallery-private` | **PRIVATE** | Customer meal photographs | `{org_id}/{branch_id}/{customer_id}/{entry_id}/{uuid}.{ext}` | 120s (max 300s) |
 | `avatars-private` | **PRIVATE** | User profile avatars | `{org_id}/avatars/{user_id}/{uuid}.{ext}` | 300s |
 | `content-media-private` | **PRIVATE** | Exercise/yoga videos & thumbnails, recipe photos | `{org_id}/content/{type}/{item_id}/{uuid}.{ext}` | 900s (or cacheable private TTL) |
-| `receipts-private` | **PRIVATE** | Server-generated PDF/HTML payment & refund receipts | `{org_id}/{branch_id}/receipts/{payment_id}.pdf` | 120s |
+| `receipts-private` | **PRIVATE** | Server-generated PDF/HTML payment receipts & GST tax invoices | `{org_id}/{branch_id}/receipts/{payment_id}.pdf` | 120s |
 | `exports-private` | **PRIVATE** | Temporary analytics/data exports | `{org_id}/exports/{user_id}/{export_id}.{ext}` | 60s (auto-deleted) |
 
 ### 6.2 Secure Upload Pipeline (Food Gallery)
@@ -293,7 +294,7 @@ stateDiagram-v2
 - **Branch Transfers (`branch_transfers`):**
   - Executed via Edge Function `branch-transfer-process`.
   - Updates `profiles.home_branch_id`, updates active `customer` role assignment in `user_role_assignments`, closes previous `coach_customer_assignments` (unless retained per `OD-05`), and writes an immutable `branch_transfers` + `audit_logs` entry inside one transaction.
-  - Historical financial records (`payments`, `refunds`) and past logs **always preserve their original `branch_id`** for accurate accounting and auditability. (Exact visibility rules post-transfer are documented in `OD-05`.)
+  - Historical financial records (`payments`) and past logs **always preserve their original `branch_id`** for accurate accounting and auditability. (Exact visibility rules post-transfer are documented in `OD-05`.)
 
 ---
 
@@ -304,9 +305,9 @@ stateDiagram-v2
 | ADR-001 | Single Supabase backend (modular monolith) with Edge Functions | Reduces operational overhead, gives native RLS, Auth, Storage, and ACID transactions for payments & bookings |
 | ADR-002 | Monorepo (`apps/mobile`, `apps/web`, `supabase/`) | Atomic schema + client type updates, single CI workflow, unified docs |
 | ADR-003 | Relational `user_role_assignments` instead of single `role` column or JWT `user_metadata` | Supports multiple roles/branches safely, prevents client-tamperable metadata escalation, allows instant revocation |
-| ADR-004 | Immutable ledgers for `payments`, `refunds`, `membership_status_history`, `point_ledger`, `audit_logs` | Financial reconciliation, fraud prevention, accurate analytics, compliance readiness |
+| ADR-004 | Immutable ledgers for `payments`, `membership_status_history`, `point_ledger`, `audit_logs` | Financial reconciliation, fraud prevention, accurate analytics, compliance readiness |
 | ADR-005 | All customer images in private buckets + signed URLs + magic-byte validation | Protects sensitive health/wellness imagery and blocks disguised malicious uploads |
-| ADR-006 | Minor-unit `BIGINT` storage for all monetary amounts | Eliminates floating-point rounding bugs across calculations, taxes, and refunds |
+| ADR-006 | Minor-unit `BIGINT` storage for all monetary amounts | Eliminates floating-point rounding bugs across pricing, proration, and configurable GST |
 | ADR-007 | Gateway adapter abstraction behind Edge Functions | Allows `OD-01` payment provider selection without changing core membership/payment schema |
 | ADR-008 | Invite-only email/password Auth (`enable_signup = false`) + `user_invitations` audit table (`OD-07`) | Eliminates unrestricted public registration; ties every account to an explicit org/branch/role invitation created by an authorized admin |
 | ADR-009 | Strictly assigned-only coach RLS via `coach_customer_assignments` (`OD-04`) with DB-enforced 1 active coach per customer | Enforces least privilege in PostgreSQL; preserves full reassignment history via `is_active = false` + timestamps/actors |
@@ -323,7 +324,7 @@ Feature coding begins **only after stakeholder approval** of this documentation 
 |---|---|---|---|---|
 | **M0** | Foundation & Repo Setup | Monorepo scaffold, Supabase local setup, CI pipelines, env templates, initial migrations (`0001`–`0002`), Flutter & Next.js skeletons with brand tokens | `OD-16`, `OD-17` | CI passes; local Supabase boots; empty apps build (Android, iOS check, Web) |
 | **M1** | Identity, Multi-Location & RBAC | Invite-only email/password auth, mandatory MFA for web admins, `organizations`, `branches`, `profiles`, `user_role_assignments`, `user_invitations`, `coach_customer_assignments`, `audit_logs`, strict RLS + pgTAP tests | `OD-04`, `OD-06`, `OD-07` (**Resolved**) | Automated RLS isolation tests pass for all 5 roles across 2+ synthetic branches ([M1_IMPLEMENTATION_PLAN.md](M1_IMPLEMENTATION_PLAN.md)) |
-| **M2** | Memberships & Payments | Plans, manual memberships, online checkout adapter, webhook verification, reconciliation job, expiry job, renewals, payment history, refunds, receipts | `OD-01`, `OD-02`, `OD-03` | Webhook HMAC, idempotency, mismatch rejection & manual membership tests pass in sandbox |
+| **M2** | Memberships & Payments | Razorpay adapter + INR domestic only, configurable GST/invoice settings (no hardcoded rate), manual memberships (≤7d `branch_admin` backdate / >7d `org_owner`), 3-day grace period, admin-approved freezes (≤30d/term), prorated upgrades, scheduled downgrades, optional auto-renewal, webhook verification, reconciliation, expiry job. **NO refund workflow (`OD-03`).** | `OD-01`, `OD-02`, `OD-03` (**Resolved**; CA tax sign-off pre-launch) | Webhook HMAC, idempotency, mismatch rejection, grace/freeze/backdate & expiry tests pass ([M2_IMPLEMENTATION_PLAN.md](M2_IMPLEMENTATION_PLAN.md)) |
 | **M3** | Core Wellness & Coaching | Daily wellness tracker, private Food Gallery (upload/validate/signed URL pipeline), coach feedback, coach mobile workspace | `OD-08`, `OD-09`, `OD-15` | Malicious/oversized upload rejection verified; unauthorized signed URL requests blocked |
 | **M4** | Sessions, Events & Content | Club session bookings (atomic capacity/waitlist), org/branch events & marathons, exercise & yoga library, healthy recipes | `OD-11`, `OD-12` | Concurrent booking stress test shows zero overbooking |
 | **M5** | Rewards, Notifications & Transfers | Append-only points ledger & rules, FCM push + in-app notifications, customer branch transfers | `OD-05`, `OD-10`, `OD-13` | Idempotent point award tests, Android/iOS push test, transfer audit test pass |

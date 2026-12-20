@@ -15,7 +15,7 @@
   - Every branch-scoped table holds both `organization_id` and `branch_id` and enforces `FOREIGN KEY (organization_id, branch_id) REFERENCES branches (organization_id, id)`. This makes cross-organization branch references impossible at the database layer.
 - **Organization-Wide vs Branch-Specific Records:**
   - Tables supporting both scopes (`membership_plans`, `events`, `exercise_library_items`, `healthy_recipes`, `reward_rules`, `notifications`) use nullable `branch_id` (`NULL` = org-wide, non-`NULL` = branch-specific).
-- **Append-Only Ledgers:** `membership_status_history`, `payments`, `payment_webhook_events`, `point_ledger`, and `audit_logs` prohibit `UPDATE`/`DELETE` via revoked grants and a guard trigger (`prevent_mutation()`). Corrections are recorded as offsetting entries (e.g., `refunds`, negative `point_ledger` rows).
+- **Append-Only Ledgers:** `membership_status_history`, `payments`, `payment_webhook_events`, `point_ledger`, and `audit_logs` prohibit `UPDATE`/`DELETE` via revoked grants and a guard trigger (`prevent_mutation()`). Corrections are recorded as offsetting entries (e.g., negative `point_ledger` rows). *(NO `refunds` table per `OD-03`.)*
 - **Soft Deletion vs Retention:** Operational/personal tables support lifecycle statuses and `deleted_at` where needed. Financial/audit records are retained per legal obligations (`OD-14`) and anonymized rather than purged during account deletion.
 - **Migrations:** Every schema change must be committed as a new numbered SQL file under `supabase/migrations/`. Never edit an already-applied migration.
 
@@ -41,7 +41,6 @@ erDiagram
     MEMBERSHIPS ||--o{ PAYMENT_ORDERS : "checkout intent"
     PAYMENT_ORDERS ||--o| PAYMENTS : "settled by"
     MEMBERSHIPS ||--o{ PAYMENTS : "paid via"
-    PAYMENTS ||--o{ REFUNDS : "refunded by"
 
     PROFILES ||--o{ DAILY_WELLNESS_LOGS : "logs"
     PROFILES ||--o{ FOOD_GALLERY_ENTRIES : "uploads private"
@@ -77,13 +76,15 @@ erDiagram
 | `profile_status` | `'invited'`, `'active'`, `'suspended'`, `'pending_deletion'`, `'deleted'` |
 | `invitation_status` | `'pending'`, `'accepted'`, `'revoked'`, `'expired'` |
 | `transfer_status` | `'requested'`, `'approved'`, `'completed'`, `'rejected'`, `'cancelled'` |
-| `membership_source` | `'manual_admin'`, `'online_purchase'`, `'renewal'` |
-| `membership_status` | `'pending_payment'`, `'active'`, `'expired'`, `'cancelled'`, `'paused'`, `'refunded'` |
+| `membership_source` | `'manual_admin'`, `'online_purchase'`, `'renewal'`, `'upgrade'` |
+| `membership_status` | `'pending_payment'`, `'active'`, `'grace'`, `'frozen'`, `'expired'`, `'cancelled'` |
+| `membership_freeze_status` | `'requested'`, `'approved'`, `'active'`, `'ended'`, `'rejected'`, `'cancelled'` |
+| `payment_order_purpose` | `'new_membership'`, `'renewal'`, `'upgrade_proration'`, `'auto_renewal'` |
 | `payment_order_status` | `'created'`, `'pending'`, `'paid'`, `'failed'`, `'expired'`, `'cancelled'` |
 | `payment_method` | `'online_gateway'`, `'cash'`, `'bank_transfer'`, `'upi_manual'`, `'card_pos'`, `'other_manual'` |
-| `payment_status` | `'captured'`, `'failed'`, `'partially_refunded'`, `'refunded'` |
-| `refund_status` | `'requested'`, `'approved'`, `'processing'`, `'completed'`, `'failed'`, `'rejected'` |
-| `webhook_processing_status` | `'received'`, `'processed'`, `'ignored_duplicate'`, `'failed'` |
+| `payment_status` | `'captured'`, `'failed'` |
+| `webhook_processing_status` | `'received'`, `'processed'`, `'ignored_duplicate'`, `'failed'`, `'invalid_signature'` |
+| `tax_document_type` | `'payment_receipt'`, `'tax_invoice'` |
 | `meal_type` | `'breakfast'`, `'lunch'`, `'dinner'`, `'snack'`, `'beverage'`, `'other'` |
 | `upload_status` | `'pending_upload'`, `'uploaded'`, `'validated'`, `'rejected'`, `'deleted'` |
 | `feedback_type` | `'food_entry'`, `'wellness_log'`, `'general'` |
@@ -299,7 +300,7 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 | `membership_id` | `UUID` | NOT NULL FK → `memberships(id)` | |
 | `from_status` | `membership_status` | NULLable | `NULL` on initial creation |
 | `to_status` | `membership_status` | NOT NULL | |
-| `change_source` | `TEXT` | NOT NULL | e.g., `admin_manual`, `payment_webhook`, `expiry_job`, `refund` |
+| `change_source` | `TEXT` | NOT NULL | e.g., `admin_manual`, `payment_webhook`, `expiry_job`, `freeze_approved`, `upgrade` |
 | `reason` | `TEXT` | NULLable | |
 | `changed_by` | `UUID` | NULLable FK → `profiles(id)` | `NULL` for system jobs |
 | `metadata_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | |
@@ -361,24 +362,8 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 | `processed_at` | `TIMESTAMPTZ` | NULLable | |
 | **Constraint:** | `UNIQUE (provider, provider_event_id)` | | Idempotent ingestion |
 
-#### `refunds`
-| Column | Type | Constraints | Notes |
-|---|---|---|---|
-| `id` | `UUID` | PK | |
-| `organization_id` | `UUID` | NOT NULL | |
-| `branch_id` | `UUID` | NOT NULL | Matches original payment branch |
-| `payment_id` | `UUID` | NOT NULL FK → `payments(id)` | |
-| `membership_id` | `UUID` | NOT NULL FK → `memberships(id)` | |
-| `amount_minor` | `BIGINT` | NOT NULL `CHECK (amount_minor > 0)` | Sum of completed refunds ≤ payment amount (enforced by trigger/txn) |
-| `currency` | `CHAR(3)` | NOT NULL | |
-| `status` | `refund_status` | NOT NULL DEFAULT `'requested'` | |
-| `provider_refund_id` | `TEXT` | NULLable UNIQUE | For gateway refunds |
-| `reason` | `TEXT` | NOT NULL | |
-| `requested_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
-| `approved_by` | `UUID` | NULLable FK → `profiles(id)` | |
-| `processed_at` | `TIMESTAMPTZ` | NULLable | |
-| `failure_reason` | `TEXT` | NULLable | |
-| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+#### `refunds` *(Disabled under `OD-03` — NO Refund Policy)*
+> Per finalized **`OD-03`**, PARIVARTAN enforces a **strict NO-refund policy** for memberships in the initial release. No `refunds` table workflow, Edge Function, or UI is enabled in M2. See [M2_IMPLEMENTATION_PLAN.md](M2_IMPLEMENTATION_PLAN.md) for the exact M2 tables (`organization_tax_settings`, `membership_plans`, `memberships`, `membership_freeze_requests`, `membership_status_history`, `payment_orders`, `payments`, `payment_webhook_events`, `invoice_sequences`).
 
 ---
 
@@ -690,7 +675,7 @@ Keep security helper functions in a **non-exposed** schema (`app_private`) with 
 
 Analytics should be computed through `SECURITY INVOKER` views (PostgreSQL 15+ `security_invoker = true`) or strictly guarded RPCs so RLS automatically scopes results:
 - `analytics_branch_membership_summary`: active, expiring (7/30d), expired, renewed counts per branch.
-- `analytics_revenue_daily`: gross captured payments, net after refunds, split by `method` and `branch_id` and `currency`.
+- `analytics_revenue_daily`: gross captured payments split by `method`, `branch_id`, and `currency` (NO refund policy — `OD-03`).
 - `analytics_session_attendance`: booked, waitlisted, attended, no-show, utilization % per session/branch.
 - `analytics_event_participation`: registered, checked-in, completed per event & customer branch.
 - `customer_point_balances`: derived sum of `point_ledger.points_delta` per customer.

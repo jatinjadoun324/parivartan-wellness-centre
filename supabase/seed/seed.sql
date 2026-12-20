@@ -166,3 +166,99 @@ VALUES
   ('00000000-0000-4000-8000-000000005006', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000102', '00000000-0000-4000-8000-000000001004', 'branch_admin', 'operational', 'coach.assign', 'coach_customer_assignments'),
   ('00000000-0000-4000-8000-000000005007', '00000000-0000-4000-8000-000000000001', NULL, NULL, NULL, 'system', 'system.maintenance', 'system')
 ON CONFLICT (id) DO NOTHING;
+
+-- =============================================================================
+-- M2 Synthetic Tax Settings, Plans & Membership Fixtures (ZERO real data)
+-- =============================================================================
+
+-- Default tax settings: GST disabled, rate 0 (NEVER hardcode a GST rate)
+INSERT INTO public.organization_tax_settings (organization_id, gst_enabled, gst_rate_bps)
+VALUES ('00000000-0000-4000-8000-000000000001', false, 0)
+ON CONFLICT (organization_id) DO NOTHING;
+
+-- Org-wide & Branch-specific INR membership plans
+INSERT INTO public.membership_plans (
+  id, organization_id, branch_id, code, name, duration_days, price_minor, currency, tier_rank, is_online_purchasable, created_by
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-000000006001',
+    '00000000-0000-4000-8000-000000000001',
+    NULL,
+    'ORG-BASIC-30',
+    'Basic Monthly (Org)',
+    30,
+    199900,
+    'INR',
+    1,
+    true,
+    '00000000-0000-4000-8000-000000001001'
+  ),
+  (
+    '00000000-0000-4000-8000-000000006002',
+    '00000000-0000-4000-8000-000000000001',
+    NULL,
+    'ORG-PRO-30',
+    'Pro Monthly (Org)',
+    30,
+    399900,
+    'INR',
+    2,
+    true,
+    '00000000-0000-4000-8000-000000001001'
+  ),
+  (
+    '00000000-0000-4000-8000-000000006003',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    'BRA-SPECIAL-30',
+    'Branch A Starter',
+    30,
+    149900,
+    'INR',
+    1,
+    true,
+    '00000000-0000-4000-8000-000000001003'
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic active membership for Customer A1 (Branch A) & Customer B1 (Branch B)
+INSERT INTO public.memberships (
+  id, organization_id, branch_id, customer_id, plan_id,
+  plan_name_snapshot, price_minor_snapshot, duration_days_snapshot, currency_snapshot,
+  source, status, starts_at, ends_at, created_by
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-000000007001',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    '00000000-0000-4000-8000-000000006001',
+    'Basic Monthly (Org)',
+    199900,
+    30,
+    'INR',
+    'manual_admin',
+    'active',
+    now() - interval '5 days',
+    now() + interval '25 days',
+    '00000000-0000-4000-8000-000000001003'
+  ),
+  (
+    '00000000-0000-4000-8000-000000007002',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000102',
+    '00000000-0000-4000-8000-000000001009',
+    '00000000-0000-4000-8000-000000006001',
+    'Basic Monthly (Org)',
+    199900,
+    30,
+    'INR',
+    'manual_admin',
+    'active',
+    now() - interval '2 days',
+    now() + interval '28 days',
+    '00000000-0000-4000-8000-000000001004'
+  )
+ON CONFLICT (id) DO NOTHING;

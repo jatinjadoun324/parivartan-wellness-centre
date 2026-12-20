@@ -67,7 +67,7 @@ Support:
 - Membership renewals.
 - Expiry management.
 - Payment history.
-- Refund records.
+- NO Refund Policy for memberships (`OD-03`: no refund workflow or `refunds` table).
 - Membership status history.
 
 Payment verification must happen server-side.

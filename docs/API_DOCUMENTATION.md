@@ -90,7 +90,7 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
   2. Persists immutable event in `payment_webhook_events` (`UNIQUE (provider, provider_event_id)`). Duplicates return `200 OK` safely (`ignored_duplicate`).
   3. On payment capture: verifies `amount_minor`, `currency`, and `provider_order_id` match `payment_orders`.
   4. Atomically inserts `payments`, updates `payment_orders.status = 'paid'`, transitions `memberships.status = 'active'`, appends `membership_status_history` + `audit_logs`, and queues notification.
-  5. On refund confirmation: updates `refunds.status = 'completed'`, updates `payments.status`, applies membership status rule (`OD-03`), appends history & audit log.
+  5. On `payment.failed` / renewal failure: marks `payment_orders.status = 'failed'` and transitions ending memberships to `grace` (`grace_ends_at = ends_at + 3 days`). *(NO refund workflow per `OD-03`.)*
 
 #### `POST /payment-reconcile`
 - **Auth:** Authenticated `customer` (own order only, rate-limited) OR `branch_admin`+/cron.
@@ -117,9 +117,8 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 - **Auth:** Authorized admin (`aal2`) for manual renewal (online renewal uses `payment-create-order` with `renewed_from_membership_id`).
 - **Purpose:** Creates renewal membership linked via `renewed_from_membership_id`, records payment, logs history & audit trail (`OD-02`).
 
-#### `POST /payment-refund`
-- **Auth:** `org_admin` / `org_owner` (`aal2`); `branch_admin` only if approved in `OD-03`.
-- **Purpose:** Validates cumulative refunds ≤ captured payment amount; initiates gateway refund (online) or records manual refund; updates ledger, history, and audit log.
+#### `payment-refund` *(NOT IMPLEMENTED — NO Refund Policy `OD-03`)*
+- Per finalized **`OD-03`**, no refund endpoint is exposed for memberships.
 
 #### `POST /membership-expiry-job` *(Scheduled / Service-Only)*
 - **Auth:** Internal cron secret / service verification.

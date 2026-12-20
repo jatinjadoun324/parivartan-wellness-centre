@@ -21,7 +21,7 @@
 
 ### 2.1 Goals
 1. Operate one organization with multiple physical locations (branches) on a single shared backend with strict backend-enforced location access.
-2. Support both manual (admin-created) and online (server-verified) membership lifecycles, renewals, expiry tracking, payment history, refunds, and status history.
+2. Support both manual (admin-created) and online (server-verified) membership lifecycles, renewals, expiry tracking, payment history, and status history (NO refund policy — `OD-03`).
 3. Enable daily customer wellness tracking, a **private** Food Gallery, and asynchronous coach feedback.
 4. Support club session bookings, organization-wide and branch-specific events/marathons, an exercise & yoga library, healthy recipes, rewards/participation points, notifications, and business analytics.
 5. Enforce security, privacy, auditability, MFA for privileged accounts, and account deletion workflows from day one.
@@ -65,13 +65,18 @@ Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
 - Support for both organization-wide and branch-specific events, plans, and wellness content.
 
 ### 4.3 Membership & Payment Management
-- **Plan catalog:** Organization-wide or branch-specific membership plans (duration, pricing, currency, online purchasability).
-- **Manual admin-created memberships:** Created by authorized admins (e.g., cash/offline/POS/bank payments) with audit trail.
-- **Online membership purchases:** Initiated via server-created payment order; activated **exclusively** after server-side gateway signature/webhook verification.
-- **Renewals & expiry:** Renewal lineage tracking, automated expiry transitions via scheduled backend job, expiry reminders.
-- **Payment history:** Immutable ledger of verified payments and receipts.
-- **Refund records:** Full/partial refund workflow with reason, approver, and provider reference (`OD-03`).
-- **Membership status history:** Append-only transition history capturing actor, timestamp, previous/new status, and reason.
+- **Plan catalog:** Organization-wide or branch-specific membership plans (duration, INR minor-unit pricing, `tier_rank` for upgrade/downgrade ordering, online purchasability).
+- **Manual admin-created memberships:** Created by authorized admins (cash/offline/POS/bank/UPI manual) with admin confirmation, audit trail, and backdating rules (`branch_admin`: up to 7 calendar days with mandatory reason; > 7 days requires `org_owner` approval).
+- **Online membership purchases:** Powered by **Razorpay** (primary Indian gateway; INR domestic only, no international payments) behind a provider-agnostic adapter. Activated **exclusively** after server-side HMAC webhook verification or gateway reconciliation.
+- **Configurable GST & invoicing:** Payment receipts generated for every verified payment; GST-compliant tax invoices issued **only when legally configured and enabled** by the business owner/CA. Never hardcode a GST rate.
+- **Membership lifecycle (`OD-02`):**
+  - **3-calendar-day grace period** after expiry (limited access; new session bookings blocked).
+  - **Freeze/pause:** Admin approval required; max **30 days per membership term**; approved freeze extends `ends_at` by frozen duration.
+  - **Upgrades & downgrades:** Immediate upgrades with server-calculated prorated difference; downgrades scheduled for next renewal date.
+  - **Auto-renewal:** Optional; requires explicit customer authorization; failed renewals enter the 3-day grace-period workflow.
+- **Payment history:** Immutable ledger of verified payments and private receipts/invoices.
+- **Refund policy (`OD-03`):** **Strict NO-Refund Policy** — no customer or admin refund workflow is enabled for initial release.
+- **Membership status history:** Append-only transition history capturing actor, timestamp, previous/new status, and reason; all lifecycle mutations also logged in `audit_logs`.
 
 ### 4.4 Daily Wellness Tracker
 - Customers log daily wellness entries (exact fields/units finalized in `OD-08`).
@@ -113,7 +118,7 @@ Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
 ### 4.11 Business Analytics
 - Role- and branch-scoped analytics on the Web Admin Dashboard:
   - Active/expired/renewed memberships and churn trends.
-  - Verified revenue, payment methods, and refunds.
+  - Verified revenue and payment methods (NO refund workflow — `OD-03`).
   - Club session capacity utilization & attendance.
   - Event/marathon registrations and participation.
   - Wellness/food gallery engagement aggregates (privacy-preserving; no exposure of raw private photos in analytics).
@@ -175,12 +180,12 @@ All documents reference the exact IDs below. Approval or resolution is required 
 
 | ID | Decision Topic | Dependent Phase / Module | Status |
 |---|---|---|---|
-| `OD-01` | Payment gateway provider (e.g., Razorpay/Stripe/PayU), currency, and tax/GST invoicing requirements | Memberships & Payments | Open |
-| `OD-02` | Membership lifecycle rules (grace period, pause/freeze, upgrade/downgrade, proration, auto-renewal, backdating manual memberships) | Memberships | Open |
-| `OD-03` | Refund policy (full/partial, gateway vs manual, impact on membership status, branch admin authority limits) | Payments & Refunds | Open |
+| `OD-01` | Payment gateway, currency & GST — **Razorpay** (initial Indian release), default currency **INR (`₹`)**, UPI/cards/merchant-enabled domestic methods (**no international payments**), manual offline payment recording, payment-provider abstraction adapter, configurable GST & invoice settings (**no hardcoded GST rate**; never charge GST unless configured). *Final tax treatment & GSTIN require business owner + CA confirmation prior to live launch.* | Memberships & Payments | **Resolved** *(CA tax sign-off pre-launch)* |
+| `OD-02` | Membership lifecycle — **3-calendar-day grace period** (limited access, no new session bookings); **freeze** with admin approval only (max **30 days/term**, extends expiry by approved duration); **immediate prorated upgrades**; **downgrades scheduled for next renewal**; **optional auto-renewal** with explicit customer authorization; **failed renewals enter grace**; manual offline memberships; backdating up to **7 days** by `branch_admin` with mandatory reason (**>7 days requires `org_owner` approval**); all changes audited. | Memberships | **Resolved** |
+| `OD-03` | Refund policy — **NO Refund Policy** for memberships in initial release. No customer-facing or admin refund request/execution workflow is enabled. *(Any future statutory/chargeback dispute adjustment requires explicit `org_owner` legal direction.)* | Payments | **Resolved** |
 | `OD-04` | Coach visibility scope — **Assigned customers only, one active coach per customer**: coaches view permitted profile info, progress, food gallery submissions, and follow-up data solely for explicitly assigned customers and cannot browse other branch customers. Branch Admins assign/reassign customers to coaches while preserving full assignment history (enforced by DB partial unique index). *(Pre-transfer history rules remain under `OD-05`.)* | Coaching, Wellness, Food Gallery | **Resolved** |
 | `OD-05` | Branch transfer policy (who initiates/approves, historical record attribution, cross-branch booking rules) | Multi-location | Open |
-| `OD-06` | Branch Admin authority boundaries — **Operational authority restricted to assigned branch**: manage customers, coaches, coach assignments, memberships, payments, sessions, events, announcements, and branch-level analytics. **Audit logs:** non-security `operational` events in own branch only (no `org_owner`, global security, auth/authz, or other-branch logs). **Cannot** access/modify other branches' data, manage Organization Owners/Org Admins, change global security settings, or view unrestricted org-wide reports. Org Owner retains full org-wide authority & audit visibility. *(Refund approval limits still refined in `OD-03`; private food gallery admin visibility remains default-deny under `OD-09`.)* | Admin Dashboard & RBAC | **Resolved** |
+| `OD-06` | Branch Admin authority boundaries — **Operational authority restricted to assigned branch**: manage customers, coaches, coach assignments, branch-specific membership plans, memberships, payments, sessions, events, announcements, and branch-level analytics. **Audit logs:** non-security `operational` events in own branch only (no `org_owner`, global security, auth/authz, or other-branch logs). **Cannot** access/modify other branches' data, manage Organization Owners/Org Admins, change global security settings, or view unrestricted org-wide reports. Org Owner retains full org-wide authority & audit visibility. *(NO refund workflow per `OD-03`; private food gallery admin visibility remains default-deny under `OD-09`.)* | Admin Dashboard & RBAC | **Resolved** |
 | `OD-07` | Auth & onboarding methods — **Invite-only email/password authentication** for initial release. Org Admins/Owners and authorized Branch Admins invite users; no public self-registration for Customers or Coaches. Google, Apple, and phone OTP deferred to a later milestone. | Auth & Onboarding | **Resolved** |
 | `OD-08` | Daily wellness tracker fields, units, and past-day edit window | Wellness Tracker | Open |
 | `OD-09` | Food gallery policies (daily limits, max file size, allowed formats, retention period, whether admins can ever view customer photos) | Private Food Gallery | Open |
