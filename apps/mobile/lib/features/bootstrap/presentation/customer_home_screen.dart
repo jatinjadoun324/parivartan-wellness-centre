@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/router/app_router.dart';
+import '../../../app/theme/parivartan_theme.dart';
+import '../../../shared/widgets/state_views.dart';
+import '../../auth/application/auth_controller.dart';
+import '../../auth/domain/auth_state.dart';
+
+/// Authenticated M1 Customer shell. Feature modules (memberships, tracker,
+/// food gallery, sessions, events, recipes, rewards) arrive in M2–M5.
+class CustomerHomeScreen extends ConsumerWidget {
+  const CustomerHomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snapshot = ref.watch(authControllerProvider).valueOrNull;
+    final profile = snapshot?.profile;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('PARIVARTAN'),
+        actions: [
+          if (snapshot?.isDualRole ?? false)
+            IconButton(
+              tooltip: 'Switch to Coach view',
+              onPressed: () => ref
+                  .read(activeWorkspaceProvider.notifier)
+                  .state = MobileWorkspace.coach,
+              icon: const Icon(Icons.swap_horiz),
+            ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: () => context.push(AppRoutes.profile),
+            icon: const Icon(Icons.person_outline),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            ParivartanInfoCard(
+              eyebrow: 'Welcome',
+              title: profile?.fullName.isNotEmpty == true
+                  ? profile!.fullName
+                  : 'Member Workspace',
+              description:
+                  'Your account is active. Memberships, wellness tracking, private Food Gallery, sessions, and events will unlock in upcoming milestones.',
+              accentColor: ParivartanColors.forestGreen,
+            ),
+            const SizedBox(height: 12),
+            const ParivartanInfoCard(
+              eyebrow: 'Privacy First',
+              title: 'Protected Wellness Data',
+              description:
+                  'Only you and your explicitly assigned coach can view your personal progress and private meal photos.',
+              accentColor: ParivartanColors.warmOrange,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
