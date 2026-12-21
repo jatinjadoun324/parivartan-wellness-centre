@@ -58,6 +58,12 @@ class CustomerHomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.foodGallery),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Private Food Gallery'),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
               onPressed: () => context.push(AppRoutes.memberships),
               icon: const Icon(Icons.card_membership_outlined),
               label: const Text('My Membership & Receipts'),
