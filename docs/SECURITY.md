@@ -81,7 +81,8 @@
 ## 6. File Upload & Private Storage Security
 
 - **All personal buckets are strictly private (`public = false`)** — no public URLs.
-- **Upload Allowlist (`food-gallery-private`):** JPEG, PNG, WebP only (final rules pending `OD-09`). **SVG, HTML, PDF, JS, and executables are rejected.**
+- **Food Gallery Policy (`OD-09` resolved):** Max **5 photos/customer/day**, max **8 MB** (`8,388,608` bytes), **90-day retention** with automated purge + customer-initiated immediate deletion. **Branch Admin, Org Admin, and Org Owner have NO access.** Uploaded photos are **never used for AI model training**.
+- **Upload Allowlist (`food-gallery-private`):** JPEG, PNG, WebP only. **SVG, HTML, PDF, JS, and executables are rejected.**
 - **Validation Pipeline (in `media-finalize-upload`):**
   1. Verify file exists at the server-generated path.
   2. Enforce max byte limit (server-checked, not client-declared).

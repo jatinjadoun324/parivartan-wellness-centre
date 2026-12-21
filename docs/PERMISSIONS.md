@@ -76,11 +76,11 @@
 | **Payment Orders** — Read | Self | — | Own Branch | All (Org) | All (Org) |
 | **Payment Webhook Events** — Any Access | — | — | — | — | — (EF/service only) |
 | **Refunds (`OD-03`)** | **— (NO Refund Policy)** | **—** | **— (NO Refund Policy)** | **— (NO Refund Policy)** | **— (NO Refund Policy)** |
-| **Daily Wellness Logs** — Read | Self | **Assigned only** (`OD-04`) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) |
-| **Daily Wellness Logs** — Create / Update | Self (`OD-08`) | — | — | — | — |
-| **Private Food Gallery** — Read & View Signed URL | Self | **Assigned only** via EF (`OD-04`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) |
-| **Private Food Gallery** — Upload / Delete | Self via EF | — | — | — | — |
-| **Coach Feedback** — Read | Self | **Assigned only** (authored + customer follow-up thread; `OD-04`) | — (default deny unless approved) | — | — |
+| **Daily Wellness Logs, Hydration, Activity & Habits** — Read | Self | **Assigned only** (`OD-04`) | — (no individual access) | — (no individual access) | — (no individual access) |
+| **Daily Wellness Logs, Hydration, Activity & Habits** — Create / Update | Self (today + prev 7 days; older read-only, `OD-08`) | — | — | — | — |
+| **Private Food Gallery** — Read & View Signed URL | Self | **Assigned only** via EF (120s signed URL, `OD-04`, `OD-09`) | **— (NO access)** | **— (NO access)** | **— (NO access by default)** |
+| **Private Food Gallery** — Upload / Delete | Self via EF (5/day, ≤8 MB, JPEG/PNG/WebP, 90d retention) | — | — | — | — |
+| **Coach Feedback** — Read | Self | **Assigned only** (educational/supportive, `OD-04`, `OD-09`) | — (no access) | — (no access) | — (no access) |
 | **Coach Feedback** — Create / Update | — (Mark `read_at` Self) | Assigned | — | — | — |
 | **Club Sessions** — Read | Published (Own Branch) | Own Branch | Own Branch | All (Org) | All (Org) |
 | **Club Sessions** — Create / Update / Cancel | — | — | Own Branch | All (Org) | All (Org) |
@@ -117,7 +117,7 @@
 
 | Bucket | `customer` | `coach` | `branch_admin` | `org_admin` | `org_owner` |
 |---|---|---|---|---|---|
-| `food-gallery-private` | Upload/View/Delete Self (via EF) | View Assigned (short-lived signed URL via EF; `OD-04`) | **—** (`OD-09`) | **—** (`OD-09`) | **—** (`OD-09`) |
+| `food-gallery-private` | Upload/View/Delete Self via EF (5/day, ≤8 MB, JPEG/PNG/WebP, 90d retention) | View Assigned via EF (120s signed URL; `OD-04`) | **— (NO access)** | **— (NO access)** | **— (NO access by default)** |
 | `avatars-private` | Upload/View Self (via EF) | View Self + Assigned | View Own Branch | View All (Org) | View All (Org) |
 | `content-media-private` | Read Published (signed URL) | Read Published | Upload/Read Own Branch (`OD-06`) | Full (Org) | Full (Org) |
 | `receipts-private` | Read Self (signed URL) | — | Read Own Branch (signed URL) | Read All (Org) | Read All (Org) |
