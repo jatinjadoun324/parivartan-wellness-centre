@@ -152,7 +152,7 @@ Local Supabase runs via Docker Desktop + Supabase CLI (`supabase/config.toml`). 
 - [ ] All `public` tables have RLS enabled & automated isolation tests pass.
 - [ ] All customer/personal Storage buckets verified `public = false`.
 - [ ] Mandatory MFA (`aal2`) verified for `org_owner`, `org_admin`, and `branch_admin`.
-- [ ] Live payment webhook HMAC verification & small end-to-end test charge/refund completed.
+- [ ] Live Razorpay webhook HMAC verification & small end-to-end test payment completed (NO refund workflow — `OD-03`).
 - [ ] FCM push notifications verified on real Android and iOS devices.
 - [ ] Backups, PITR, and restore drill verified.
 - [ ] Privacy Policy, Terms of Service, and Account Deletion flow verified for Play Store / App Store review.

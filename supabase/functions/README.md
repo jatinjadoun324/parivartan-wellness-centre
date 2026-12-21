@@ -11,7 +11,7 @@ Privileged backend operations run here (Deno / TypeScript). Never expose `SUPABA
 - `_shared/` — Strict CORS allowlist, error envelope, JWT/MFA/role guards, pure RBAC hierarchy rules, audit writer, input validators, and Deno unit tests.
 
 ## Planned Functions (See `docs/API_DOCUMENTATION.md`)
-- M2: `payment-create-order`, `payment-webhook`, `payment-reconcile`, `membership-create-manual`, `membership-renew`, `payment-refund`, `membership-expiry-job`
+- M2: `payment-create-order`, `payment-webhook`, `payment-reconcile`, `membership-create-manual`, `membership-freeze-manage`, `membership-schedule-downgrade`, `membership-auto-renew`, `membership-expiry-job` *(no refund endpoint — `OD-03`)*
 - M3: `media-create-upload-url`, `media-finalize-upload`, `media-create-view-url`
 - M5: `branch-transfer-process`, `notifications-dispatch`
 - M6: `account-deletion-request`, `account-deletion-execute`

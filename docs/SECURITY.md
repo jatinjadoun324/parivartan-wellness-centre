@@ -8,7 +8,7 @@
 ## 1. Security Objectives
 
 1. Protect sensitive customer wellness data, private meal photographs, and personal identifiers from unauthorized access.
-2. Prevent financial fraud, forged membership activations, duplicate charges, and unverified refunds.
+2. Prevent financial fraud, forged membership activations, and duplicate charges.
 3. Enforce strict tenant (`organization_id`) and multi-location (`branch_id`) isolation inside PostgreSQL.
 4. Ensure full accountability for privileged and financial actions through tamper-resistant audit logs.
 5. Support privacy-compliant account deletion and data minimization (`OD-14`).
@@ -102,7 +102,7 @@
 - Timestamp/replay tolerance verified if supported by gateway.
 - Amount, currency, `provider_order_id`, and `payment_status = captured` must match server records before activating membership.
 - Never store raw PAN/CVV/card numbers anywhere in PARIVARTAN databases, logs, or analytics.
-- Refund requests require explicit authorization, reason, and audit log entry; total refunded amount cannot exceed original captured payment.
+- **NO Refund Policy (`OD-03`):** Zero refund endpoints or tables are exposed for memberships.
 - Daily reconciliation job detects orphaned/delayed payments and alerts operations.
 
 ---
@@ -124,7 +124,7 @@
 - Role grants, revocations, and user invitations/suspensions.
 - Branch creation, archival, and customer branch transfers.
 - Manual membership creation, renewals, cancellations, pauses, and plan price changes.
-- Online payment verification failures, refunds (request/approve/complete/reject).
+- Online payment verification failures and manual membership backdating (especially >7d `org_owner` approvals).
 - Sensitive cross-user access to private customer food photos (by coach or policy-approved admin).
 - Account deletion requests, approvals, and completions.
 - Broadcast notifications and bulk data exports.
@@ -148,7 +148,7 @@ Exact statutory rules (e.g., India's DPDP Act, GDPR) and retention windows are p
 3. **Deletion Execution (`account-deletion-execute`):**
    - Deletes/purges **personal storage objects** (`food-gallery-private`, `avatars-private`).
    - Hard-deletes or anonymizes personal wellness logs, food gallery metadata, coach feedback text (per policy), device tokens, and notification inbox.
-   - **Retains legally required financial/tax/audit records** (`payments`, `refunds`, `memberships`, `audit_logs`) linked to a tombstone/anonymized `profiles` record (name/email/phone scrubbed).
+   - **Retains legally required financial/tax/audit records** (`payments`, `memberships`, `audit_logs`) linked to a tombstone/anonymized `profiles` record (name/email/phone scrubbed).
    - Deletes or disables the `auth.users` identity.
    - Records completion metadata in `account_deletion_requests` and `audit_logs` (containing zero erased PII).
 

@@ -8,6 +8,7 @@ import '../../features/auth/presentation/unauthorized_screen.dart';
 import '../../features/bootstrap/presentation/bootstrap_screen.dart';
 import '../../features/bootstrap/presentation/customer_home_screen.dart';
 import '../../features/coach_workspace/presentation/coach_customers_screen.dart';
+import '../../features/memberships/presentation/memberships_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 
 /// Application route constants.
@@ -18,6 +19,7 @@ abstract final class AppRoutes {
   static const String customerHome = '/customer';
   static const String coachHome = '/coach';
   static const String profile = '/profile';
+  static const String memberships = '/memberships';
 }
 
 /// Declarative GoRouter reacting to Supabase Auth state and active mobile role
@@ -53,7 +55,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ? AppRoutes.coachHome
           : AppRoutes.customerHome;
 
-      if (location == AppRoutes.profile) return null;
+      if (location == AppRoutes.profile ||
+          (location == AppRoutes.memberships && snapshot.hasCustomerRole)) {
+        return null;
+      }
       if (location == AppRoutes.login ||
           location == AppRoutes.bootstrap ||
           location == AppRoutes.unauthorized) {
@@ -99,6 +104,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.profile,
         name: 'profile',
         builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.memberships,
+        name: 'memberships',
+        builder: (context, state) => const MembershipsScreen(),
       ),
     ],
   );

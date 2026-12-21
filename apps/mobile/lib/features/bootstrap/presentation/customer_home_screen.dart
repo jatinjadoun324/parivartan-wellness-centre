@@ -51,6 +51,12 @@ class CustomerHomeScreen extends ConsumerWidget {
               accentColor: ParivartanColors.forestGreen,
             ),
             const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.memberships),
+              icon: const Icon(Icons.card_membership_outlined),
+              label: const Text('My Membership & Receipts'),
+            ),
+            const SizedBox(height: 12),
             const ParivartanInfoCard(
               eyebrow: 'Privacy First',
               title: 'Protected Wellness Data',

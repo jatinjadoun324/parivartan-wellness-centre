@@ -59,20 +59,23 @@
 | **Coach–Customer Assignments** — Assign / Reassign | — | — | **Own Branch** via EF (`OD-04`, `OD-06`; 1 active coach/customer, history preserved) | All (Org) via EF | All (Org) via EF |
 | **Branch Transfers** — Request | Self (`OD-05`) | — | Own Branch (source) | All (Org) | All (Org) |
 | **Branch Transfers** — Approve & Execute | — | — | TBD (`OD-05`, default —) | All (Org) via EF | All (Org) via EF |
+| **Tax / GST Settings** — Read | — | — | Own org (read-only flags) | All (Org, read-only) | All (Org) |
+| **Tax / GST Settings** — Update (`OD-01`) | — | — | — | — | All (Org) via EF (`ownership` audit) |
 | **Membership Plans** — Read | Active (Org + Own Branch) | Active (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
-| **Membership Plans** — Create / Update | — | — | TBD (`OD-06`, default —) | All (Org) | All (Org) |
-| **Memberships** — Read | Self | Assigned (status only, no billing; `OD-04`) | **Own Branch** (`OD-06`) | All (Org) | All (Org) |
-| **Memberships** — Create Manual / Renew | — | — | **Own Branch** via EF (`OD-06`) | All (Org) via EF | All (Org) via EF |
-| **Memberships** — Initiate Online Purchase | Self via EF | — | — | — | — |
+| **Membership Plans** — Create / Update | — | — | Own Branch (`branch_id = own`) | All (Org) | All (Org) |
+| **Memberships** — Read | Self | Assigned (status/grace/frozen only, no billing; `OD-04`) | **Own Branch** (`OD-06`) | All (Org) | All (Org) |
+| **Memberships** — Create Manual / Renew (≤7d backdate w/ reason) | — | — | **Own Branch** via EF (`OD-02`, `OD-06`) | All (Org) via EF | All (Org) via EF |
+| **Memberships** — Backdate >7 days | — | — | — (requires `org_owner` approval) | — (requires `org_owner` approval) | All (Org) via EF (`ownership` audit) |
+| **Memberships** — Initiate Online Purchase / Upgrade / Auto-Renew Auth | Self via EF | — | — | — | — |
+| **Membership Freeze** — Request | Self (optional) | — | Own Branch via EF | All (Org) via EF | All (Org) via EF |
+| **Membership Freeze** — Approve / End (≤30d/term) | — | — | **Own Branch** via EF (`OD-02`) | All (Org) via EF | All (Org) via EF |
 | **Membership Status History** — Read | Self | — | Own Branch | All (Org) | All (Org) |
 | **Membership Status History** — Mutate | — (System/EF only) | — | — | — | — |
-| **Payments** — Read | Self | — | Own Branch | All (Org) | All (Org) |
+| **Payments & Receipts/Invoices** — Read | Self | — | Own Branch | All (Org) | All (Org) |
 | **Payments** — Direct Write | — (System/EF only) | — | — (via manual EF only) | — (via manual EF only) | — (via manual EF only) |
 | **Payment Orders** — Read | Self | — | Own Branch | All (Org) | All (Org) |
 | **Payment Webhook Events** — Any Access | — | — | — | — | — (EF/service only) |
-| **Refunds** — Read | Self | — | Own Branch | All (Org) | All (Org) |
-| **Refunds** — Request | Self (support flow TBD `OD-03`) | — | Own Branch via EF | All (Org) via EF | All (Org) via EF |
-| **Refunds** — Approve & Execute | — | — | TBD (`OD-03`, default —) | All (Org) via EF | All (Org) via EF |
+| **Refunds (`OD-03`)** | **— (NO Refund Policy)** | **—** | **— (NO Refund Policy)** | **— (NO Refund Policy)** | **— (NO Refund Policy)** |
 | **Daily Wellness Logs** — Read | Self | **Assigned only** (`OD-04`) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) | — (default privacy; aggregate analytics only) |
 | **Daily Wellness Logs** — Create / Update | Self (`OD-08`) | — | — | — | — |
 | **Private Food Gallery** — Read & View Signed URL | Self | **Assigned only** via EF (`OD-04`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) | **—** (default deny; `OD-09`) |
