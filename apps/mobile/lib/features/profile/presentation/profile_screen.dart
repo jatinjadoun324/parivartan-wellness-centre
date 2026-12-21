@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/parivartan_theme.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../wellness_tracker/data/wellness_local_store.dart';
 
 /// Safe self-profile editor allowing ONLY columns granted to `authenticated`
 /// (`full_name`, `phone`, `preferred_language`, `timezone`).
@@ -72,6 +73,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     });
   }
 
+  Future<void> _confirmSignOut() async {
+    final userId = ref.read(authControllerProvider).valueOrNull?.profile?.id;
+    final unsynced = userId == null
+        ? 0
+        : await ref
+            .read(wellnessLocalStoreProvider)
+            .unsyncedCountForUser(userId);
+
+    if (!mounted) return;
+    if (unsynced > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Unsynced Wellness Entries'),
+          content: Text(
+            'You have $unsynced unsynced wellness entry(s) on this device. '
+            'Logging out will permanently erase them to protect your privacy.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Erase & Sign Out'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+
+    await ref.read(authControllerProvider.notifier).signOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(authControllerProvider).valueOrNull?.profile;
@@ -82,8 +119,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         actions: [
           IconButton(
             tooltip: 'Sign out',
-            onPressed: () =>
-                ref.read(authControllerProvider.notifier).signOut(),
+            onPressed: _confirmSignOut,
             icon: const Icon(Icons.logout),
           ),
         ],
