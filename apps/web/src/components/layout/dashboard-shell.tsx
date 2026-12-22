@@ -4,8 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
+  BookOpen,
   Building2,
+  CalendarDays,
   ClipboardList,
+  Clock,
   CreditCard,
   LayoutDashboard,
   MailPlus,
@@ -31,6 +34,9 @@ export interface NavItem {
     | "plans"
     | "memberships"
     | "payments"
+    | "sessions"
+    | "events"
+    | "content"
     | "tax"
     | "audit";
 }
@@ -44,6 +50,9 @@ export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
   { label: "Plans", href: "/plans", icon: "plans" },
   { label: "Memberships", href: "/memberships", icon: "memberships" },
   { label: "Payments", href: "/payments", icon: "payments" },
+  { label: "Sessions", href: "/sessions", icon: "sessions" },
+  { label: "Events", href: "/events", icon: "events" },
+  { label: "Content Library", href: "/content", icon: "content" },
   { label: "Tax & GST Settings", href: "/tax-settings", icon: "tax" },
   { label: "Audit Logs", href: "/audit-logs", icon: "audit" },
 ] as const;
@@ -66,6 +75,12 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
       return <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "payments":
       return <ReceiptIndianRupee className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "sessions":
+      return <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "events":
+      return <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "content":
+      return <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "tax":
       return <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "audit":
