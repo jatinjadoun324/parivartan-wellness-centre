@@ -151,7 +151,8 @@ class CoachFeedbackItem {
       id: json['id'] as String,
       customerId: json['customer_id'] as String,
       coachId: json['coach_id'] as String,
-      feedbackType: CoachFeedbackType.fromWire(json['feedback_type'] as String?),
+      feedbackType:
+          CoachFeedbackType.fromWire(json['feedback_type'] as String?),
       foodEntryId: json['food_entry_id'] as String?,
       wellnessLogId: json['wellness_log_id'] as String?,
       message: (json['message'] as String?) ?? '',

@@ -41,7 +41,8 @@ MobileAuthSnapshot _auth(AppRole role, String userId) {
 }
 
 void main() {
-  test('validateFoodPhotoCandidate enforces 5/day, 8 MB, and JPEG/PNG/WebP', () {
+  test('validateFoodPhotoCandidate enforces 5/day, 8 MB, and JPEG/PNG/WebP',
+      () {
     expect(
       validateFoodPhotoCandidate(
         mimeType: 'image/jpeg',
@@ -93,7 +94,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('90 days'), findsOneWidget);
-    expect(find.textContaining('never used for AI model training'), findsOneWidget);
+    expect(find.textContaining('never used for AI model training'),
+        findsOneWidget);
     expect(find.textContaining('Branch Admins'), findsOneWidget);
     expect(find.text('Online connection required'), findsOneWidget);
   });

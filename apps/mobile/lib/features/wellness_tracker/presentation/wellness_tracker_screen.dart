@@ -80,17 +80,15 @@ class _WellnessTrackerScreenState extends ConsumerState<WellnessTrackerScreen> {
             ),
           ),
           data: (snapshot) {
-            final log = snapshot.logs
-                .where((l) => l.logDate == logDate)
-                .firstOrNull;
+            final log =
+                snapshot.logs.where((l) => l.logDate == logDate).firstOrNull;
             final hydrationList = snapshot.hydration
                 .where((e) => !e.isDeleted && e.logDate == logDate)
                 .toList();
             final activityList = snapshot.activity
                 .where((e) => !e.isDeleted && e.logDate == logDate)
                 .toList();
-            final habits =
-                snapshot.habits.where((h) => !h.isArchived).toList();
+            final habits = snapshot.habits.where((h) => !h.isArchived).toList();
             final summary = computeDailySummary(
               logDate: logDate,
               log: log,
@@ -257,8 +255,7 @@ class _WellnessTrackerScreenState extends ConsumerState<WellnessTrackerScreen> {
                               final steps = int.tryParse(
                                 _stepsController.text.trim(),
                               );
-                              final type =
-                                  _activityTypeController.text.trim();
+                              final type = _activityTypeController.text.trim();
                               _activityMinutesController.clear();
                               _stepsController.clear();
                               controller.addActivity(
@@ -370,8 +367,9 @@ class _WellnessTrackerScreenState extends ConsumerState<WellnessTrackerScreen> {
                                   _reflectionController.text.trim();
                               controller.upsertDailyLog(
                                 logDate: logDate,
-                                sleepMinutes:
-                                    totalSleep > 0 ? totalSleep.clamp(0, 1440) : null,
+                                sleepMinutes: totalSleep > 0
+                                    ? totalSleep.clamp(0, 1440)
+                                    : null,
                                 personalReflection:
                                     reflection.isNotEmpty ? reflection : null,
                               );
@@ -463,10 +461,8 @@ class _SyncStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pending =
-        queue.where((q) => q.syncState == SyncState.pending).length;
-    final syncing =
-        queue.where((q) => q.syncState == SyncState.syncing).length;
+    final pending = queue.where((q) => q.syncState == SyncState.pending).length;
+    final syncing = queue.where((q) => q.syncState == SyncState.syncing).length;
     final failed = queue.where((q) => q.syncState == SyncState.failed).toList();
 
     if (pending == 0 && syncing == 0 && failed.isEmpty) {
@@ -611,7 +607,9 @@ class _DateNavigatorCard extends StatelessWidget {
                         ),
                   ),
                   Text(
-                    editable ? 'Editable (7-day window)' : 'Read-only (older than 7 days)',
+                    editable
+                        ? 'Editable (7-day window)'
+                        : 'Read-only (older than 7 days)',
                     style: TextStyle(
                       fontSize: 12,
                       color: editable
@@ -651,7 +649,8 @@ class _SummaryCard extends StatelessWidget {
             _Metric(label: 'Activity', value: '${summary.activityMinutes} m'),
             _Metric(
               label: 'Habits',
-              value: '${summary.habitsCompletedCount}/${summary.habitsTotalCount}',
+              value:
+                  '${summary.habitsCompletedCount}/${summary.habitsTotalCount}',
             ),
           ],
         ),

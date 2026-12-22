@@ -195,7 +195,8 @@ void main() {
     expect((await store.readForUser('user-a')).queue, isEmpty);
   });
 
-  test('WellnessSyncController handles offline failure, retry, and WINDOW_EXPIRED',
+  test(
+      'WellnessSyncController handles offline failure, retry, and WINDOW_EXPIRED',
       () async {
     var shouldFailNetwork = true;
     final store = ScopedWellnessLocalStore();
@@ -207,8 +208,7 @@ void main() {
               localId: item.localId,
               status: item.logDate == '2026-01-01' ? 'failed' : 'synced',
               syncedAt: DateTime.now().toUtc(),
-              errorCode:
-                  item.logDate == '2026-01-01' ? 'WINDOW_EXPIRED' : null,
+              errorCode: item.logDate == '2026-01-01' ? 'WINDOW_EXPIRED' : null,
             ),
           )
           .toList();

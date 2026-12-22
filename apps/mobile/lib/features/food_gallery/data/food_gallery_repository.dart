@@ -97,7 +97,8 @@ class SupabaseFoodGalleryRepository implements FoodGalleryRepository {
     );
 
     if (response.status < 200 || response.status >= 300) {
-      throw Exception('Unable to open private photo (HTTP ${response.status}).');
+      throw Exception(
+          'Unable to open private photo (HTTP ${response.status}).');
     }
 
     final data = response.data as Map<String, dynamic>;
@@ -123,8 +124,8 @@ class SupabaseFoodGalleryRepository implements FoodGalleryRepository {
   Future<void> markFeedbackRead(String feedbackId) async {
     await _client
         .from('coach_feedback')
-        .update({'read_at': DateTime.now().toUtc().toIso8601String()})
-        .eq('id', feedbackId);
+        .update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq(
+            'id', feedbackId);
   }
 
   @override

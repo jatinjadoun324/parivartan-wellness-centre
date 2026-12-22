@@ -221,7 +221,8 @@ class HydrationEntry {
         'log_date': logDate,
         'amount_ml': amountMl,
         'logged_at': loggedAt.toUtc().toIso8601String(),
-        if (deletedAt != null) 'deleted_at': deletedAt!.toUtc().toIso8601String(),
+        if (deletedAt != null)
+          'deleted_at': deletedAt!.toUtc().toIso8601String(),
       };
 
   Map<String, dynamic> toJson() => {
@@ -319,7 +320,8 @@ class ActivityEntry {
         'duration_minutes': durationMinutes,
         'step_count': stepCount,
         'logged_at': loggedAt.toUtc().toIso8601String(),
-        if (deletedAt != null) 'deleted_at': deletedAt!.toUtc().toIso8601String(),
+        if (deletedAt != null)
+          'deleted_at': deletedAt!.toUtc().toIso8601String(),
       };
 
   Map<String, dynamic> toJson() => {
@@ -653,7 +655,8 @@ class LocalWellnessSnapshot {
   final List<OfflineQueueItem> queue;
 
   int get unsyncedCount => queue
-      .where((q) => q.syncState == SyncState.pending || q.syncState == SyncState.failed)
+      .where((q) =>
+          q.syncState == SyncState.pending || q.syncState == SyncState.failed)
       .length;
 
   int get pendingCount =>

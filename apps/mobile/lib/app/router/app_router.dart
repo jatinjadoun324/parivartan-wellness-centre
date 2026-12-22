@@ -25,7 +25,8 @@ abstract final class AppRoutes {
   static const String memberships = '/memberships';
   static const String wellness = '/wellness';
   static const String foodGallery = '/food-gallery';
-  static const String coachCustomerWellness = '/coach/customer/:customerId/wellness';
+  static const String coachCustomerWellness =
+      '/coach/customer/:customerId/wellness';
 }
 
 /// Declarative GoRouter reacting to Supabase Auth state and active mobile role

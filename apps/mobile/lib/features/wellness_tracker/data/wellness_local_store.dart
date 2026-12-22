@@ -35,7 +35,8 @@ class ScopedWellnessLocalStore implements WellnessLocalStore {
 
   @override
   Future<LocalWellnessSnapshot> readForUser(String userId) async {
-    return _snapshotsByUser[userId] ?? LocalWellnessSnapshot(ownerUserId: userId);
+    return _snapshotsByUser[userId] ??
+        LocalWellnessSnapshot(ownerUserId: userId);
   }
 
   @override
