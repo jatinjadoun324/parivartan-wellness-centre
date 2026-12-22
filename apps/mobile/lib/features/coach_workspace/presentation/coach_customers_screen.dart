@@ -83,6 +83,13 @@ class CoachCustomersScreen extends ConsumerWidget {
                       title: Text(customer.fullName),
                       subtitle: Text('Status: ${customer.status}'),
                       trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(
+                        '/coach/customer/${customer.customerId}/wellness',
+                        extra: {
+                          'name': customer.fullName,
+                          'branchId': customer.branchId,
+                        },
+                      ),
                     ),
                   );
                 },

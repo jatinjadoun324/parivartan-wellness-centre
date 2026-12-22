@@ -262,3 +262,176 @@ VALUES
     '00000000-0000-4000-8000-000000001004'
   )
 ON CONFLICT (id) DO NOTHING;
+
+-- =============================================================================
+-- M3 Synthetic Wellness Tracker, Food Gallery & Coach Feedback (ZERO real PII)
+-- =============================================================================
+
+-- Synthetic wellness log for Customer A1 (Branch A, assigned to Coach A1)
+INSERT INTO public.daily_wellness_logs (
+  id, organization_id, branch_id, customer_id, log_date,
+  sleep_minutes, checkin_status, personal_reflection
+)
+VALUES (
+  '00000000-0000-4000-8000-000000008001',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000101',
+  '00000000-0000-4000-8000-000000001007',
+  (now() AT TIME ZONE 'Asia/Kolkata')::date,
+  450,
+  'steady',
+  'Synthetic wellness note: felt rested after morning walk.'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic hydration entries (multi-entry: 500 + 750 = 1250 ml active; 300 ml soft-deleted)
+INSERT INTO public.wellness_hydration_entries (
+  id, organization_id, branch_id, customer_id, log_date, amount_ml, deleted_at
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-000000008101',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    500,
+    NULL
+  ),
+  (
+    '00000000-0000-4000-8000-000000008102',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    750,
+    NULL
+  ),
+  (
+    '00000000-0000-4000-8000-000000008103',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    300,
+    now() - interval '10 minutes'
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic activity entries (30 + 20 = 50 mins, 4500 steps)
+INSERT INTO public.wellness_activity_entries (
+  id, organization_id, branch_id, customer_id, log_date,
+  activity_type, duration_minutes, step_count
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-000000008201',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    'Walking',
+    30,
+    4500
+  ),
+  (
+    '00000000-0000-4000-8000-000000008202',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    'Yoga',
+    20,
+    NULL
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic custom habits & completion for Customer A1
+INSERT INTO public.wellness_habits (
+  id, organization_id, branch_id, customer_id, title, sort_order
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-000000008301',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    'Morning sunlight',
+    1
+  ),
+  (
+    '00000000-0000-4000-8000-000000008302',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    'Evening stretching',
+    2
+  )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.wellness_habit_completions (
+  id, organization_id, branch_id, customer_id, habit_id, log_date, is_completed
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-000000008401',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    '00000000-0000-4000-8000-000000008301',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    true
+  ),
+  (
+    '00000000-0000-4000-8000-000000008402',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001007',
+    '00000000-0000-4000-8000-000000008302',
+    (now() AT TIME ZONE 'Asia/Kolkata')::date,
+    false
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic validated food gallery metadata (no actual customer photo)
+INSERT INTO public.food_gallery_entries (
+  id, organization_id, branch_id, customer_id, meal_type, photo_date,
+  caption, storage_bucket, storage_path,
+  declared_mime_type, verified_mime_type, file_size_bytes, sha256_checksum,
+  upload_status, expires_at
+)
+VALUES (
+  '00000000-0000-4000-8000-000000009001',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000101',
+  '00000000-0000-4000-8000-000000001007',
+  'lunch',
+  (now() AT TIME ZONE 'Asia/Kolkata')::date,
+  'Synthetic meal placeholder (dal & veggies)',
+  'food-gallery-private',
+  '00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000101/00000000-0000-4000-8000-000000001007/00000000-0000-4000-8000-000000009001/synthetic.jpg',
+  'image/jpeg',
+  'image/jpeg',
+  245760,
+  '0000000000000000000000000000000000000000000000000000000000000000',
+  'validated',
+  now() + interval '90 days'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic educational, supportive coach feedback from Coach A1 to Customer A1
+INSERT INTO public.coach_feedback (
+  id, organization_id, branch_id, customer_id, coach_id,
+  feedback_type, food_entry_id, message
+)
+VALUES (
+  '00000000-0000-4000-8000-000000009101',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000101',
+  '00000000-0000-4000-8000-000000001007',
+  '00000000-0000-4000-8000-000000001005',
+  'food_entry',
+  '00000000-0000-4000-8000-000000009001',
+  'Nice balanced plate! Pairing dal with seasonal vegetables supports steady energy through the afternoon.'
+)
+ON CONFLICT (id) DO NOTHING;

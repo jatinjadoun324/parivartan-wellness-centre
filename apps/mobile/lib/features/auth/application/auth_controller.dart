@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
 import '../../../core/network/supabase_provider.dart';
+import '../../wellness_tracker/data/wellness_local_store.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_state.dart';
 
@@ -60,6 +61,14 @@ class AuthController extends AsyncNotifier<MobileAuthSnapshot> {
   }
 
   Future<void> signOut() async {
+    final userId = state.valueOrNull?.profile?.id;
+    final store = ref.read(wellnessLocalStoreProvider);
+    if (userId != null) {
+      await store.wipeUser(userId);
+    } else {
+      await store.wipeAll();
+    }
+
     final repo = ref.read(authRepositoryProvider);
     if (repo != null) {
       await repo.signOut();

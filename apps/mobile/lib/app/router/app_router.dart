@@ -7,9 +7,12 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/unauthorized_screen.dart';
 import '../../features/bootstrap/presentation/bootstrap_screen.dart';
 import '../../features/bootstrap/presentation/customer_home_screen.dart';
+import '../../features/coach_feedback/presentation/coach_customer_wellness_screen.dart';
 import '../../features/coach_workspace/presentation/coach_customers_screen.dart';
+import '../../features/food_gallery/presentation/food_gallery_screen.dart';
 import '../../features/memberships/presentation/memberships_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/wellness_tracker/presentation/wellness_tracker_screen.dart';
 
 /// Application route constants.
 abstract final class AppRoutes {
@@ -20,6 +23,10 @@ abstract final class AppRoutes {
   static const String coachHome = '/coach';
   static const String profile = '/profile';
   static const String memberships = '/memberships';
+  static const String wellness = '/wellness';
+  static const String foodGallery = '/food-gallery';
+  static const String coachCustomerWellness =
+      '/coach/customer/:customerId/wellness';
 }
 
 /// Declarative GoRouter reacting to Supabase Auth state and active mobile role
@@ -56,7 +63,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           : AppRoutes.customerHome;
 
       if (location == AppRoutes.profile ||
-          (location == AppRoutes.memberships && snapshot.hasCustomerRole)) {
+          (location == AppRoutes.memberships && snapshot.hasCustomerRole) ||
+          (location == AppRoutes.wellness && snapshot.hasCustomerRole) ||
+          (location == AppRoutes.foodGallery && snapshot.hasCustomerRole) ||
+          (location.startsWith('/coach/customer/') && snapshot.hasCoachRole)) {
         return null;
       }
       if (location == AppRoutes.login ||
@@ -109,6 +119,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.memberships,
         name: 'memberships',
         builder: (context, state) => const MembershipsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.wellness,
+        name: 'wellness',
+        builder: (context, state) => const WellnessTrackerScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.foodGallery,
+        name: 'foodGallery',
+        builder: (context, state) => const FoodGalleryScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.coachCustomerWellness,
+        name: 'coachCustomerWellness',
+        builder: (context, state) {
+          final customerId = state.pathParameters['customerId']!;
+          final extra = state.extra as Map<String, String?>?;
+          return CoachCustomerWellnessScreen(
+            customerId: customerId,
+            customerName: extra?['name'] ?? 'Assigned Customer',
+            branchId: extra?['branchId'],
+          );
+        },
       ),
     ],
   );

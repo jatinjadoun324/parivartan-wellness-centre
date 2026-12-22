@@ -137,6 +137,132 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"coach_feedback": {
+                  Row: {
+                    "branch_id": string,"coach_id": string,"created_at": string,"customer_id": string,"feedback_type": Database["public"]['Enums']["feedback_type"],"food_entry_id": string | null,"id": string,"message": string,"organization_id": string,"read_at": string | null,"updated_at": string,"wellness_log_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"coach_id": string,"created_at"?: string,"customer_id": string,"feedback_type": Database["public"]['Enums']["feedback_type"],"food_entry_id"?: string | null,"id"?: string,"message": string,"organization_id": string,"read_at"?: string | null,"updated_at"?: string,"wellness_log_id"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string,"coach_id"?: string,"created_at"?: string,"customer_id"?: string,"feedback_type"?: Database["public"]['Enums']["feedback_type"],"food_entry_id"?: string | null,"id"?: string,"message"?: string,"organization_id"?: string,"read_at"?: string | null,"updated_at"?: string,"wellness_log_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "coach_feedback_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "coach_feedback_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_feedback_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "coach_feedback_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_feedback_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "coach_feedback_food_entry_id_fkey"
+      columns: ["food_entry_id"]
+isOneToOne: false
+      referencedRelation: "food_gallery_entries"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_feedback_wellness_log_id_fkey"
+      columns: ["wellness_log_id"]
+isOneToOne: false
+      referencedRelation: "daily_wellness_logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_feedback_wellness_log_id_fkey"
+      columns: ["wellness_log_id"]
+isOneToOne: false
+      referencedRelation: "v_daily_wellness_summary"
+      referencedColumns: ["wellness_log_id"]
+    }
+                  ]
+                },"daily_wellness_logs": {
+                  Row: {
+                    "branch_id": string,"checkin_status": Database["public"]['Enums']["wellness_checkin_status"] | null,"client_created_at": string,"client_updated_at": string,"created_at": string,"customer_id": string,"id": string,"log_date": string,"organization_id": string,"personal_reflection": string | null,"sleep_minutes": number | null,"synced_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"checkin_status"?: Database["public"]['Enums']["wellness_checkin_status"] | null,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id": string,"id"?: string,"log_date": string,"organization_id": string,"personal_reflection"?: string | null,"sleep_minutes"?: number | null,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"checkin_status"?: Database["public"]['Enums']["wellness_checkin_status"] | null,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id"?: string,"id"?: string,"log_date"?: string,"organization_id"?: string,"personal_reflection"?: string | null,"sleep_minutes"?: number | null,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "daily_wellness_logs_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "daily_wellness_logs_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_wellness_logs_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
+                },"food_gallery_entries": {
+                  Row: {
+                    "branch_id": string,"caption": string | null,"created_at": string,"customer_id": string,"declared_mime_type": string,"deleted_at": string | null,"deletion_reason": string | null,"expires_at": string,"file_size_bytes": number | null,"id": string,"logged_at": string,"meal_type": Database["public"]['Enums']["meal_type"],"organization_id": string,"photo_date": string,"rejection_reason": string | null,"sha256_checksum": string | null,"storage_bucket": string,"storage_path": string | null,"updated_at": string,"upload_status": Database["public"]['Enums']["upload_status"],"verified_mime_type": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"caption"?: string | null,"created_at"?: string,"customer_id": string,"declared_mime_type": string,"deleted_at"?: string | null,"deletion_reason"?: string | null,"expires_at"?: string,"file_size_bytes"?: number | null,"id"?: string,"logged_at"?: string,"meal_type"?: Database["public"]['Enums']["meal_type"],"organization_id": string,"photo_date": string,"rejection_reason"?: string | null,"sha256_checksum"?: string | null,"storage_bucket"?: string,"storage_path"?: string | null,"updated_at"?: string,"upload_status"?: Database["public"]['Enums']["upload_status"],"verified_mime_type"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string,"caption"?: string | null,"created_at"?: string,"customer_id"?: string,"declared_mime_type"?: string,"deleted_at"?: string | null,"deletion_reason"?: string | null,"expires_at"?: string,"file_size_bytes"?: number | null,"id"?: string,"logged_at"?: string,"meal_type"?: Database["public"]['Enums']["meal_type"],"organization_id"?: string,"photo_date"?: string,"rejection_reason"?: string | null,"sha256_checksum"?: string | null,"storage_bucket"?: string,"storage_path"?: string | null,"updated_at"?: string,"upload_status"?: Database["public"]['Enums']["upload_status"],"verified_mime_type"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "food_gallery_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "food_gallery_entries_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "food_gallery_entries_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
                 },"invoice_sequences": {
                   Row: {
                     "document_type": Database["public"]['Enums']["tax_document_type"],"financial_year": string,"last_value": number,"organization_id": string,"updated_at": string
@@ -751,6 +877,140 @@ isOneToOne: false
       referencedColumns: ["customer_id"]
     }
                   ]
+                },"wellness_activity_entries": {
+                  Row: {
+                    "activity_type": string,"branch_id": string,"client_created_at": string,"client_updated_at": string,"created_at": string,"customer_id": string,"deleted_at": string | null,"duration_minutes": number,"id": string,"log_date": string,"logged_at": string,"organization_id": string,"step_count": number | null,"synced_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "activity_type": string,"branch_id": string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id": string,"deleted_at"?: string | null,"duration_minutes": number,"id"?: string,"log_date": string,"logged_at"?: string,"organization_id": string,"step_count"?: number | null,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "activity_type"?: string,"branch_id"?: string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id"?: string,"deleted_at"?: string | null,"duration_minutes"?: number,"id"?: string,"log_date"?: string,"logged_at"?: string,"organization_id"?: string,"step_count"?: number | null,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wellness_activity_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "wellness_activity_entries_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "wellness_activity_entries_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
+                },"wellness_habit_completions": {
+                  Row: {
+                    "branch_id": string,"client_created_at": string,"client_updated_at": string,"created_at": string,"customer_id": string,"habit_id": string,"id": string,"is_completed": boolean,"log_date": string,"organization_id": string,"synced_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id": string,"habit_id": string,"id"?: string,"is_completed"?: boolean,"log_date": string,"organization_id": string,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id"?: string,"habit_id"?: string,"id"?: string,"is_completed"?: boolean,"log_date"?: string,"organization_id"?: string,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wellness_habit_completions_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "wellness_habit_completions_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "wellness_habit_completions_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "wellness_habit_completions_habit_id_fkey"
+      columns: ["habit_id"]
+isOneToOne: false
+      referencedRelation: "wellness_habits"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"wellness_habits": {
+                  Row: {
+                    "branch_id": string,"client_created_at": string,"client_updated_at": string,"created_at": string,"customer_id": string,"id": string,"is_archived": boolean,"organization_id": string,"sort_order": number,"synced_at": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id": string,"id"?: string,"is_archived"?: boolean,"organization_id": string,"sort_order"?: number,"synced_at"?: string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id"?: string,"id"?: string,"is_archived"?: boolean,"organization_id"?: string,"sort_order"?: number,"synced_at"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wellness_habits_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "wellness_habits_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "wellness_habits_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
+                },"wellness_hydration_entries": {
+                  Row: {
+                    "amount_ml": number,"branch_id": string,"client_created_at": string,"client_updated_at": string,"created_at": string,"customer_id": string,"deleted_at": string | null,"id": string,"log_date": string,"logged_at": string,"organization_id": string,"synced_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_ml": number,"branch_id": string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id": string,"deleted_at"?: string | null,"id"?: string,"log_date": string,"logged_at"?: string,"organization_id": string,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "amount_ml"?: number,"branch_id"?: string,"client_created_at"?: string,"client_updated_at"?: string,"created_at"?: string,"customer_id"?: string,"deleted_at"?: string | null,"id"?: string,"log_date"?: string,"logged_at"?: string,"organization_id"?: string,"synced_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wellness_hydration_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "wellness_hydration_entries_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "wellness_hydration_entries_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -800,6 +1060,14 @@ isOneToOne: false
       referencedColumns: ["customer_id"]
     }
                   ]
+                },"v_daily_wellness_summary": {
+                  Row: {
+                    "activity_entry_count": number,"activity_minutes": number,"checkin_status": Database["public"]['Enums']["wellness_checkin_status"] | null,"customer_id": string | null,"habits_completed_count": number,"habits_total_count": number,"hydration_entry_count": number,"hydration_ml": number,"log_date": string | null,"personal_reflection": string | null,"sleep_minutes": number | null,"total_steps": number | null,"updated_at": string | null,"wellness_log_id": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Functions: {
@@ -815,15 +1083,21 @@ isOneToOne: false
 "fn_next_document_number":
 { Args: { "p_document_type": Database["public"]['Enums']["tax_document_type"],"p_organization_id": string,"p_prefix"?: string }; Returns: string
                            },
+"fn_reserve_food_gallery_slot":
+{ Args: { "p_caption": string,"p_customer_id": string,"p_declared_mime_type": string,"p_declared_size_bytes": number,"p_meal_type": Database["public"]['Enums']["meal_type"] }; Returns: Json
+                           },
 "fn_run_membership_expiry_sweep":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "fn_settle_verified_payment":
 { Args: { "p_paid_amount_minor": number,"p_paid_currency": string,"p_provider": string,"p_provider_order_id": string,"p_provider_payment_id": string,"p_request_id"?: string,"p_tax_breakdown"?: Json }; Returns: Json
+                           },
+"fn_sync_wellness_batch":
+{ Args: { "p_customer_id": string,"p_items": Json }; Returns: Json
                            }
           }
           Enums: {
-            "app_role": "customer"|"coach"|"branch_admin"|"org_admin"|"org_owner","audit_log_category": "operational"|"security"|"auth"|"ownership"|"system","invitation_status": "pending"|"accepted"|"revoked"|"expired","membership_freeze_status": "requested"|"approved"|"active"|"ended"|"rejected"|"cancelled","membership_source": "manual_admin"|"online_purchase"|"renewal"|"upgrade","membership_status": "pending_payment"|"active"|"grace"|"frozen"|"expired"|"cancelled","payment_method": "online_gateway"|"cash"|"bank_transfer"|"upi_manual"|"card_pos"|"other_manual","payment_order_purpose": "new_membership"|"renewal"|"upgrade_proration"|"auto_renewal","payment_order_status": "created"|"pending"|"paid"|"failed"|"expired"|"cancelled","payment_status": "captured"|"failed","profile_status": "invited"|"active"|"suspended"|"pending_deletion"|"deleted","record_status": "active"|"inactive"|"archived","tax_document_type": "payment_receipt"|"tax_invoice","webhook_processing_status": "received"|"processed"|"ignored_duplicate"|"failed"|"invalid_signature"
+            "app_role": "customer"|"coach"|"branch_admin"|"org_admin"|"org_owner","audit_log_category": "operational"|"security"|"auth"|"ownership"|"system","feedback_type": "food_entry"|"wellness_log"|"general","invitation_status": "pending"|"accepted"|"revoked"|"expired","meal_type": "breakfast"|"lunch"|"dinner"|"snack"|"beverage"|"other","membership_freeze_status": "requested"|"approved"|"active"|"ended"|"rejected"|"cancelled","membership_source": "manual_admin"|"online_purchase"|"renewal"|"upgrade","membership_status": "pending_payment"|"active"|"grace"|"frozen"|"expired"|"cancelled","payment_method": "online_gateway"|"cash"|"bank_transfer"|"upi_manual"|"card_pos"|"other_manual","payment_order_purpose": "new_membership"|"renewal"|"upgrade_proration"|"auto_renewal","payment_order_status": "created"|"pending"|"paid"|"failed"|"expired"|"cancelled","payment_status": "captured"|"failed","profile_status": "invited"|"active"|"suspended"|"pending_deletion"|"deleted","record_status": "active"|"inactive"|"archived","tax_document_type": "payment_receipt"|"tax_invoice","upload_status": "pending_upload"|"uploaded"|"validated"|"rejected"|"deleted","webhook_processing_status": "received"|"processed"|"ignored_duplicate"|"failed"|"invalid_signature","wellness_checkin_status": "thriving"|"steady"|"tired"|"stressed"|"low_energy"|"unwell"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -939,7 +1213,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "app_role": ["customer", "coach", "branch_admin", "org_admin", "org_owner"],"audit_log_category": ["operational", "security", "auth", "ownership", "system"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"membership_freeze_status": ["requested", "approved", "active", "ended", "rejected", "cancelled"],"membership_source": ["manual_admin", "online_purchase", "renewal", "upgrade"],"membership_status": ["pending_payment", "active", "grace", "frozen", "expired", "cancelled"],"payment_method": ["online_gateway", "cash", "bank_transfer", "upi_manual", "card_pos", "other_manual"],"payment_order_purpose": ["new_membership", "renewal", "upgrade_proration", "auto_renewal"],"payment_order_status": ["created", "pending", "paid", "failed", "expired", "cancelled"],"payment_status": ["captured", "failed"],"profile_status": ["invited", "active", "suspended", "pending_deletion", "deleted"],"record_status": ["active", "inactive", "archived"],"tax_document_type": ["payment_receipt", "tax_invoice"],"webhook_processing_status": ["received", "processed", "ignored_duplicate", "failed", "invalid_signature"]
+            "app_role": ["customer", "coach", "branch_admin", "org_admin", "org_owner"],"audit_log_category": ["operational", "security", "auth", "ownership", "system"],"feedback_type": ["food_entry", "wellness_log", "general"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"meal_type": ["breakfast", "lunch", "dinner", "snack", "beverage", "other"],"membership_freeze_status": ["requested", "approved", "active", "ended", "rejected", "cancelled"],"membership_source": ["manual_admin", "online_purchase", "renewal", "upgrade"],"membership_status": ["pending_payment", "active", "grace", "frozen", "expired", "cancelled"],"payment_method": ["online_gateway", "cash", "bank_transfer", "upi_manual", "card_pos", "other_manual"],"payment_order_purpose": ["new_membership", "renewal", "upgrade_proration", "auto_renewal"],"payment_order_status": ["created", "pending", "paid", "failed", "expired", "cancelled"],"payment_status": ["captured", "failed"],"profile_status": ["invited", "active", "suspended", "pending_deletion", "deleted"],"record_status": ["active", "inactive", "archived"],"tax_document_type": ["payment_receipt", "tax_invoice"],"upload_status": ["pending_upload", "uploaded", "validated", "rejected", "deleted"],"webhook_processing_status": ["received", "processed", "ignored_duplicate", "failed", "invalid_signature"],"wellness_checkin_status": ["thriving", "steady", "tired", "stressed", "low_energy", "unwell"]
           }
         }
 } as const

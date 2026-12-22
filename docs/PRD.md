@@ -78,16 +78,27 @@ Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
 - **Refund policy (`OD-03`):** **Strict NO-Refund Policy** — no customer or admin refund workflow is enabled for initial release.
 - **Membership status history:** Append-only transition history capturing actor, timestamp, previous/new status, and reason; all lifecycle mutations also logged in `audit_logs`.
 
-### 4.4 Daily Wellness Tracker
-- Customers log daily wellness entries (exact fields/units finalized in `OD-08`).
-- Historical timeline view for the customer and authorized coach.
-- One canonical log per `(customer_id, log_date)` with controlled updates (`OD-08`).
+### 4.4 Daily Wellness Tracker (`OD-08` resolved)
+- All fields optional except `log_date`:
+  1. **Hydration:** Multiple daily water intake entries in `ml` with auto-calculated daily total.
+  2. **Activity:** Multiple daily physical activity entries (duration in minutes + optional step count).
+  3. **Sleep:** Duration recorded in hours and minutes (stored as integer minutes).
+  4. **Habits:** User-created daily habits with completed / not-completed status.
+  5. **Wellness Check-in:** Simple selectable daily status (non-diagnostic).
+  6. **Personal Reflection:** Optional free-text entry.
+- **Edit window:** Today + previous 7 calendar days editable; older entries are **read-only** (enforced by DB trigger).
+- Maintains `created_at`, `updated_at`, `client_created_at`, and `synced_at` timestamps.
+- **Explicitly excluded in initial release:** calorie-deficit tracking, weight-loss targets, and public body comparisons.
 
-### 4.5 Private Food Gallery & Coach Feedback
-- Customers upload private meal photographs to **private** Supabase Storage (no public URLs).
-- Server-side/validated upload rules (MIME type, size, magic-byte/content verification, checksum, quota).
-- Short-lived signed URLs issued only to authorized viewers (customer, authorized coach, and strictly policy-scoped admins if approved in `OD-09`).
-- Coaches attach structured/text feedback to food gallery entries, wellness logs, or general customer threads.
+### 4.5 Private Food Gallery & Coach Feedback (`OD-09` resolved)
+- **Limits & formats:** Max **5 photos/customer/day**, max **8 MB/photo**, JPEG / PNG / WebP only (no SVG/HTML/executables).
+- **Private storage & retention:** Private Supabase Storage bucket (`food-gallery-private`, `public = false`), **90-day retention** with automated daily purge, plus customer-initiated immediate deletion.
+- **Strict access control (enforced by RLS, Storage policies & Edge Functions):**
+  - Customer: own photos only.
+  - Coach: explicitly assigned customers only (`OD-04`), via short-lived signed URLs (120s TTL).
+  - **Branch Admin, Org Admin, Org Owner:** **No access** (default deny).
+- Never expose public storage URLs; **do not use uploaded photos for AI model training**.
+- **Coach feedback:** Educational and supportive only (not diagnostic or judgmental), linked to food entries, wellness logs, or general follow-up.
 
 ### 4.6 Club Session Bookings
 - Branch-scoped club sessions with schedule, optional coach, capacity, booking/cancellation windows, and status lifecycle.
@@ -187,14 +198,14 @@ All documents reference the exact IDs below. Approval or resolution is required 
 | `OD-05` | Branch transfer policy (who initiates/approves, historical record attribution, cross-branch booking rules) | Multi-location | Open |
 | `OD-06` | Branch Admin authority boundaries — **Operational authority restricted to assigned branch**: manage customers, coaches, coach assignments, branch-specific membership plans, memberships, payments, sessions, events, announcements, and branch-level analytics. **Audit logs:** non-security `operational` events in own branch only (no `org_owner`, global security, auth/authz, or other-branch logs). **Cannot** access/modify other branches' data, manage Organization Owners/Org Admins, change global security settings, or view unrestricted org-wide reports. Org Owner retains full org-wide authority & audit visibility. *(NO refund workflow per `OD-03`; private food gallery admin visibility remains default-deny under `OD-09`.)* | Admin Dashboard & RBAC | **Resolved** |
 | `OD-07` | Auth & onboarding methods — **Invite-only email/password authentication** for initial release. Org Admins/Owners and authorized Branch Admins invite users; no public self-registration for Customers or Coaches. Google, Apple, and phone OTP deferred to a later milestone. | Auth & Onboarding | **Resolved** |
-| `OD-08` | Daily wellness tracker fields, units, and past-day edit window | Wellness Tracker | Open |
-| `OD-09` | Food gallery policies (daily limits, max file size, allowed formats, retention period, whether admins can ever view customer photos) | Private Food Gallery | Open |
+| `OD-08` | Daily wellness tracker — Hydration (`ml`, multi-entry + auto daily total), Activity (minutes + optional steps, multi-entry), Sleep (hours+minutes), User-created Habits (complete/incomplete), selectable Wellness Check-in, optional Personal Reflection. All optional except date. Edit window: **today + previous 7 days** (older read-only). **No** calorie-deficit tracking, weight-loss targets, or public body comparisons. | Wellness Tracker | **Resolved** |
+| `OD-09` | Private Food Gallery — **Max 5 photos/customer/day**, **max 8 MB/photo**, JPEG/PNG/WebP only, private bucket (`food-gallery-private`), **90-day retention** + customer delete + auto-purge, short-lived signed URLs, zero public URLs. Access: Customer (own), Coach (assigned only). **Branch Admin / Org Admin / Org Owner: NO access.** Photos **never** used for AI model training. Feedback is educational & supportive (not diagnostic/judgmental). | Private Food Gallery | **Resolved** |
 | `OD-10` | Rewards & participation points rules (earning events, point values, caps, expiry, redemption, manual adjustment) | Rewards | Open |
 | `OD-11` | Paid events & marathons (free-only vs paid, categories/bib numbers, cancellation/refund rules) | Events & Marathons | Open |
 | `OD-12` | Session booking policies (waitlist auto-promotion, cancellation cutoff, max concurrent bookings, active membership requirement) | Club Sessions | Open |
 | `OD-13` | Notification channels & schedules (SMS/WhatsApp/email providers beyond FCM/in-app; reminder timing) | Notifications | Open |
 | `OD-14` | Legal/compliance & data retention (applicable privacy law e.g. DPDP Act India, retention windows for audit/payments/deleted accounts, age eligibility) | Security & Account Deletion | Open |
-| `OD-15` | Mobile offline capabilities (read cache vs offline wellness logging queue) | Mobile App | Open |
+| `OD-15` | Mobile offline capabilities — **Encrypted local wellness queue** scoped to authenticated user (wiped on logout). **Offline-supported:** history view, water intake, activity, sleep, habits, check-ins. **Online-only:** Food Gallery uploads, coach feedback, memberships/payments, session bookings, account/permission changes. Auto-sync on reconnect, visible `pending`/`synced`/`failed` states, client-generated UUIDs, preserved timestamps, explicit conflict resolution. | Mobile App | **Resolved** |
 | `OD-16` | Hosting platform, Supabase region, and environment topology (e.g., Vercel vs Docker; Supabase Cloud region) | Deployment & Infra | Open |
 | `OD-17` | Official brand assets, exact color hex tokens, typography, and localization languages | Design System | Open |
 | `OD-18` | Business analytics KPI definitions, reconciliation reports, and export formats | Analytics | Open |

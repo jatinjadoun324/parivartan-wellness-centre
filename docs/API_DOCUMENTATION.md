@@ -130,6 +130,7 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 
 #### `POST /media-create-upload-url`
 - **Auth:** Authenticated `customer` (for `food-gallery-private`), any user (for own `avatars-private`), authorized admin (for `content-media-private`).
+- **Food Gallery Rules (`OD-09`):** Enforces max **5 photos/customer/day** (serialized with row lock), max **8 MB** (`8,388,608` bytes), and allowlist MIME (`image/jpeg`, `image/png`, `image/webp` only). Zero public URLs.
 - **Request:**
   ```json
   {
@@ -144,11 +145,23 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 
 #### `POST /media-finalize-upload`
 - **Auth:** Same owner who created the pending entry.
-- **Purpose:** Reads uploaded object from private storage, checks real size, validates **magic bytes** (JPEG/PNG/WebP), computes `sha256_checksum`, strips/rejects invalid content, updates `upload_status = 'validated'` (or deletes object & sets `rejected`).
+- **Purpose:** Reads uploaded object from private storage, checks real size `<= 8 MB`, validates **magic bytes** (JPEG/PNG/WebP — rejects SVG/HTML/executables), computes `sha256_checksum`, sets `upload_status = 'validated'` and `expires_at = now() + 90 days` (or immediately deletes object & marks `rejected`).
 
 #### `POST /media-create-view-url`
-- **Auth:** Owning customer; OR assigned active coach (`OD-04`); OR permitted roles per [PERMISSIONS.md](PERMISSIONS.md) (`OD-09` blocks admins by default for food gallery).
-- **Purpose:** Verifies authorization, writes audit entry for cross-user access to sensitive photos, and returns short-lived signed read URL (`120s` for food gallery / receipts, `300s` for avatars).
+- **Auth:** Owning customer; OR actively assigned coach (`OD-04`). **`branch_admin`, `org_admin`, and `org_owner` are strictly denied (HTTP 403; `OD-09`).**
+- **Purpose:** Verifies authorization, writes `security` audit entry for cross-user coach view, and returns short-lived signed read URL (`120s` TTL).
+
+#### `POST /media-delete-food-photo`
+- **Auth:** Owning customer only.
+- **Purpose:** Deletes binary object from `food-gallery-private` immediately, marks `upload_status = 'deleted'`, `deleted_at = now()`, `deletion_reason = 'customer_deleted'`, clears `storage_path`.
+
+#### `POST /food-gallery-retention-job` *(Scheduled / Cron-Only)*
+- **Auth:** `CRON_SHARED_SECRET` (constant-time compare).
+- **Purpose:** Purges binary objects for entries past `expires_at` (**90-day retention**) and abandoned `pending_upload` objects older than 24h; marks DB rows `deleted` (`deletion_reason = 'retention_90d'`).
+
+#### `POST /wellness-sync` *(Offline Queue Sync — `OD-15`)*
+- **Auth:** Authenticated `customer` (self only, **online**).
+- **Purpose:** Accepts batched client-UUID-keyed hydration, activity, sleep/check-in/reflection, habit, and habit-completion mutations; applies explicit conflict-resolution rules and enforces the 7-day edit window; returns per-item `synced` / `duplicate_ignored` / `failed` (`WINDOW_EXPIRED` | `VALIDATION_ERROR`) status with server `synced_at`.
 
 ---
 

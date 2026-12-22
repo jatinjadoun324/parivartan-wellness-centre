@@ -88,6 +88,7 @@ erDiagram
 | `meal_type` | `'breakfast'`, `'lunch'`, `'dinner'`, `'snack'`, `'beverage'`, `'other'` |
 | `upload_status` | `'pending_upload'`, `'uploaded'`, `'validated'`, `'rejected'`, `'deleted'` |
 | `feedback_type` | `'food_entry'`, `'wellness_log'`, `'general'` |
+| `wellness_checkin_status` | `'thriving'`, `'steady'`, `'tired'`, `'stressed'`, `'low_energy'`, `'unwell'` |
 | `session_status` | `'draft'`, `'published'`, `'cancelled'`, `'completed'` |
 | `booking_status` | `'booked'`, `'waitlisted'`, `'cancelled'`, `'attended'`, `'no_show'` |
 | `event_type` | `'event'`, `'marathon'`, `'workshop'`, `'other'` |
@@ -369,23 +370,31 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 
 ### 4.3 Daily Wellness Tracker, Private Food Gallery & Coach Feedback
 
-#### `daily_wellness_logs`
-Exact trackable metrics/units remain configurable pending `OD-08`.
+#### `daily_wellness_logs` *(Resolved `OD-08`; NO calorie/weight-loss targets)*
+One canonical daily summary row per `(customer_id, log_date)`. Multi-entry hydration & activity live in child tables below and aggregate via `v_daily_wellness_summary`.
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| `id` | `UUID` | PK | |
+| `id` | `UUID` | PK | Accepts client-generated UUID v4 for offline sync idempotency |
 | `organization_id` | `UUID` | NOT NULL | |
 | `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
-| `log_date` | `DATE` | NOT NULL | Customer/branch local date |
-| `metrics_jsonb` | `JSONB` | NOT NULL DEFAULT `'{}'` | Schema-validated fields pending `OD-08` (e.g., water, sleep, mood, energy, steps, weight) |
-| `notes` | `TEXT` | NULLable | |
+| `log_date` | `DATE` | NOT NULL | Only required tracker input; edit window: today + prev 7 days |
+| `sleep_minutes` | `INTEGER` | NULLable `CHECK (0..1440)` | Entered as hours + minutes |
+| `checkin_status` | `wellness_checkin_status` | NULLable | Simple selectable status |
+| `personal_reflection` | `TEXT` | NULLable `CHECK (len <= 2000)` | Optional text entry |
+| `client_created_at` / `client_updated_at` | `TIMESTAMPTZ` | NOT NULL | Preserved for offline conflict resolution |
+| `synced_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | Server sync timestamp |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
-| **Constraint:** | `UNIQUE (customer_id, log_date)` | | One canonical entry per day |
+| **Constraint:** | `UNIQUE (customer_id, log_date)` | | |
 
-> Note: Once `OD-08` locks exact core metrics, promote frequently queried numeric KPIs (e.g., `weight_kg`, `water_ml`, `sleep_minutes`, `steps`) into typed columns for fast aggregation and indexing.
+Additional `OD-08` tables (detailed in [M3_IMPLEMENTATION_PLAN.md](M3_IMPLEMENTATION_PLAN.md)):
+- `wellness_hydration_entries` (`id` client UUID, `amount_ml` 1..5000, `log_date`, `logged_at`, `deleted_at`, offline timestamps)
+- `wellness_activity_entries` (`id` client UUID, `activity_type`, `duration_minutes` 1..720, optional `step_count`, `log_date`, `logged_at`, `deleted_at`, offline timestamps)
+- `wellness_habits` (`id` client UUID, `title`, `is_archived`)
+- `wellness_habit_completions` (`id` client UUID, `habit_id`, `log_date`, `is_completed`, `UNIQUE (habit_id, log_date)`)
+- View `v_daily_wellness_summary` (`security_invoker = true`) — auto-calculates daily total `hydration_ml`, `activity_minutes`, `total_steps`, and habit completion counts.
 
-#### `food_gallery_entries`
+#### `food_gallery_entries` *(Resolved `OD-09`: 5/day, 8 MB, JPEG/PNG/WebP, 90-day retention)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
@@ -394,16 +403,19 @@ Exact trackable metrics/units remain configurable pending `OD-08`.
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
 | `meal_type` | `meal_type` | NOT NULL DEFAULT `'other'` | |
 | `logged_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `photo_date` | `DATE` | NOT NULL | Branch-local date for 5/day quota enforcement |
 | `caption` | `TEXT` | NULLable | |
 | `storage_bucket` | `TEXT` | NOT NULL DEFAULT `'food-gallery-private'` | CHECK `= 'food-gallery-private'` |
-| `storage_path` | `TEXT` | NOT NULL UNIQUE | Randomized UUID path |
-| `declared_mime_type` | `TEXT` | NOT NULL | |
-| `verified_mime_type` | `TEXT` | NULLable | Set by `media-finalize-upload` |
-| `file_size_bytes` | `BIGINT` | NULLable `CHECK (file_size_bytes > 0)` | Verified server-side |
+| `storage_path` | `TEXT` | NULLable UNIQUE | Randomized UUID path; cleared upon deletion/purge |
+| `declared_mime_type` | `TEXT` | NOT NULL | `image/jpeg`, `image/png`, `image/webp` only |
+| `verified_mime_type` | `TEXT` | NULLable | Set after magic-byte check in `media-finalize-upload` |
+| `file_size_bytes` | `BIGINT` | NULLable `CHECK (file_size_bytes > 0 AND file_size_bytes <= 8388608)` | Max 8 MB verified server-side |
 | `sha256_checksum` | `TEXT` | NULLable | Integrity verification |
 | `upload_status` | `upload_status` | NOT NULL DEFAULT `'pending_upload'` | |
 | `rejection_reason` | `TEXT` | NULLable | |
-| `deleted_at` | `TIMESTAMPTZ` | NULLable | Triggers storage object purge |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `(now() + interval '90 days')` | 90-day automated purge |
+| `deletion_reason` | `TEXT` | NULLable | `customer_deleted` / `retention_90d` / `validation_rejected` |
+| `deleted_at` | `TIMESTAMPTZ` | NULLable | Triggers binary object purge |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
 
 #### `coach_feedback`
