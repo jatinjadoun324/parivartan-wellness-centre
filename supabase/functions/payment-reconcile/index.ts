@@ -5,6 +5,7 @@
 import { requireAuthenticatedCaller } from "../_shared/auth.ts";
 import { buildCorsHeaders, handleCorsPreflight } from "../_shared/cors.ts";
 import { errorResponse, getRequestId, jsonResponse } from "../_shared/errors.ts";
+import { resolveSettlementRpc } from "../_shared/events.ts";
 import { createPaymentGatewayAdapter } from "../_shared/payment-gateway/factory.ts";
 import { isUuid } from "../_shared/validation.ts";
 
@@ -37,7 +38,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const { data: order } = await serviceClient
     .from("payment_orders")
-    .select("id, organization_id, branch_id, customer_id, provider, provider_order_id, status")
+    .select("id, organization_id, branch_id, customer_id, purpose, provider, provider_order_id, status")
     .eq("id", orderId)
     .eq("organization_id", caller.organizationId)
     .maybeSingle();
@@ -72,15 +73,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   if (gatewayStatus.status === "captured") {
-    const { data, error } = await serviceClient.rpc("fn_settle_verified_payment", {
-      p_provider: order.provider,
-      p_provider_order_id: order.provider_order_id,
-      p_provider_payment_id: gatewayStatus.providerPaymentId,
-      p_paid_amount_minor: gatewayStatus.amountMinor,
-      p_paid_currency: gatewayStatus.currency,
-      p_tax_breakdown: {},
-      p_request_id: requestId,
-    });
+    const rpcName = resolveSettlementRpc(order.purpose);
+    const { data, error } =
+      rpcName === "fn_settle_verified_event_payment"
+        ? await serviceClient.rpc("fn_settle_verified_event_payment", {
+            p_provider: order.provider,
+            p_provider_order_id: order.provider_order_id,
+            p_provider_payment_id: gatewayStatus.providerPaymentId,
+            p_amount_minor: gatewayStatus.amountMinor,
+            p_currency: gatewayStatus.currency,
+            p_payload_jsonb: {},
+          })
+        : await serviceClient.rpc("fn_settle_verified_payment", {
+            p_provider: order.provider,
+            p_provider_order_id: order.provider_order_id,
+            p_provider_payment_id: gatewayStatus.providerPaymentId,
+            p_paid_amount_minor: gatewayStatus.amountMinor,
+            p_paid_currency: gatewayStatus.currency,
+            p_tax_breakdown: {},
+            p_request_id: requestId,
+          });
     if (error) {
       return errorResponse("PAYMENT_VERIFICATION_FAILED", error.message, 400, corsHeaders, requestId);
     }
