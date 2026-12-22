@@ -85,12 +85,13 @@
 | **Club Sessions** — Read | Published (Own Branch) | Own Branch | Own Branch | All (Org) | All (Org) |
 | **Club Sessions** — Create / Update / Cancel | — | — | Own Branch | All (Org) | All (Org) |
 | **Session Bookings** — Read | Self | Sessions they coach | Own Branch | All (Org) | All (Org) |
-| **Session Bookings** — Book / Cancel | Self via RPC (`OD-12`) | — | Own Branch (cancel/override via RPC) | All (Org) via RPC | All (Org) via RPC |
+| **Session Bookings** — Book / Accept Offer / Cancel | Self via RPC (`OD-12`: active only, max 3 upcoming, 6h cutoff, 2h offer) | — | Own Branch (cancel/override w/ reason via RPC) | All (Org) via RPC | All (Org) via RPC |
 | **Session Bookings** — Check-in / Attendance | — | Sessions they coach via RPC | Own Branch via RPC | All (Org) via RPC | All (Org) via RPC |
 | **Events & Marathons** — Read | Published (Org + Own Branch) | Published (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
-| **Events & Marathons** — Create / Update | — | — | Own Branch only (`branch_id = own`) | All (Org, incl. org-wide) | All (Org, incl. org-wide) |
+| **Events & Marathons** — Create / Update / Categories / Cancel Event | — | — | Own Branch only (`branch_id = own`) | All (Org, incl. org-wide) | All (Org, incl. org-wide) |
 | **Event Registrations** — Read | Self | Event metadata counts | Own Branch (branch events & own branch members) | All (Org) | All (Org) |
-| **Event Registrations** — Register / Cancel | Self via RPC | — | Own Branch via RPC | All (Org) via RPC | All (Org) via RPC |
+| **Event Registrations** — Register / Cancel (≥48h) / Request Late Cancel (<48h) | Self via RPC/EF (`OD-11`) | — | Own Branch via RPC | All (Org) via RPC | All (Org) via RPC |
+| **Event Late Cancellation Requests** — Approve / Reject | — | — | Own Branch via RPC | All (Org) via RPC | All (Org) via RPC |
 | **Event Registrations** — Check-in | — | Assigned event check-in (`OD-11`) | Own Branch via RPC | All (Org) via RPC | All (Org) via RPC |
 | **Exercise & Yoga Library** — Read | Published (Org + Own Branch) | Published (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
 | **Exercise & Yoga Library** — Create / Publish | — | — | Own Branch (`OD-06`) | All (Org) | All (Org) |

@@ -435,3 +435,223 @@ VALUES (
   'Nice balanced plate! Pairing dal with seasonal vegetables supports steady energy through the afternoon.'
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- =============================================================================
+-- M4 Synthetic Club Sessions, Events, Categories & Content Libraries
+-- =============================================================================
+
+-- Active membership for Customer A2 (for waitlist testing alongside A1)
+INSERT INTO public.memberships (
+  id, organization_id, branch_id, customer_id, plan_id,
+  plan_name_snapshot, price_minor_snapshot, duration_days_snapshot, currency_snapshot,
+  source, status, starts_at, ends_at, created_by
+)
+VALUES (
+  '00000000-0000-4000-8000-000000007003',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000101',
+  '00000000-0000-4000-8000-000000001008',
+  '00000000-0000-4000-8000-000000006001',
+  'Basic Monthly (Org)',
+  199900,
+  30,
+  'INR',
+  'manual_admin',
+  'active',
+  now() - interval '3 days',
+  now() + interval '27 days',
+  '00000000-0000-4000-8000-000000001003'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Branch A published sessions (4 upcoming sessions to test 3-booking cap + cap=1 waitlist)
+INSERT INTO public.club_sessions (
+  id, organization_id, branch_id, coach_id, title, starts_at, ends_at, capacity,
+  cancellation_cutoff_hours, status, created_by
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-00000000a001',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001005',
+    'Morning Yoga Flow (Cap 1)',
+    now() + interval '2 days',
+    now() + interval '2 days 1 hour',
+    1,
+    6,
+    'published',
+    '00000000-0000-4000-8000-000000001003'
+  ),
+  (
+    '00000000-0000-4000-8000-00000000a002',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001005',
+    'Mobility Reset',
+    now() + interval '3 days',
+    now() + interval '3 days 1 hour',
+    10,
+    6,
+    'published',
+    '00000000-0000-4000-8000-000000001003'
+  ),
+  (
+    '00000000-0000-4000-8000-00000000a003',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001005',
+    'Breathing & Recovery',
+    now() + interval '4 days',
+    now() + interval '4 days 1 hour',
+    10,
+    6,
+    'published',
+    '00000000-0000-4000-8000-000000001003'
+  ),
+  (
+    '00000000-0000-4000-8000-00000000a004',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001005',
+    'Evening Walk Club',
+    now() + interval '5 days',
+    now() + interval '5 days 1 hour',
+    10,
+    6,
+    'published',
+    '00000000-0000-4000-8000-000000001003'
+  ),
+  (
+    '00000000-0000-4000-8000-00000000a005',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    '00000000-0000-4000-8000-000000001005',
+    'Soon Session (Within 6h Cutoff)',
+    now() + interval '2 hours',
+    now() + interval '3 hours',
+    5,
+    6,
+    'published',
+    '00000000-0000-4000-8000-000000001003'
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- Events: Free org-wide marathon (with bibs) + Paid Branch A event (Razorpay INR)
+INSERT INTO public.events (
+  id, organization_id, branch_id, event_type, title, starts_at, ends_at,
+  cancellation_cutoff_hours, capacity, is_paid, currency,
+  bib_numbers_enabled, bib_prefix, status, created_by
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-00000000a101',
+    '00000000-0000-4000-8000-000000000001',
+    NULL,
+    'marathon',
+    'Parivartan Community 5K Walk (Free)',
+    now() + interval '10 days',
+    now() + interval '10 days 3 hours',
+    48,
+    50,
+    false,
+    'INR',
+    true,
+    '5K-',
+    'published',
+    '00000000-0000-4000-8000-000000001001'
+  ),
+  (
+    '00000000-0000-4000-8000-00000000a102',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000101',
+    'marathon',
+    'Branch A Timed 10K Run (Paid)',
+    now() + interval '14 days',
+    now() + interval '14 days 4 hours',
+    48,
+    100,
+    true,
+    'INR',
+    true,
+    '10K-',
+    'published',
+    '00000000-0000-4000-8000-000000001003'
+  )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.event_categories (
+  id, organization_id, event_id, name, fee_minor, capacity, bib_prefix, sort_order
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-00000000a201',
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-00000000a102',
+    '10K Timed',
+    49900,
+    100,
+    'T10-',
+    1
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- Curated Exercise & Yoga Library + Healthy Recipes (1 published, 1 draft)
+INSERT INTO public.exercise_library_items (
+  id, organization_id, branch_id, category, title, slug, instructions,
+  difficulty, duration_seconds, status, created_by, published_at
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-00000000a301',
+    '00000000-0000-4000-8000-000000000001',
+    NULL,
+    'yoga',
+    'Surya Namaskar (Gentle Flow)',
+    'surya-namaskar-gentle',
+    'Move slowly through 12 breath-linked postures.',
+    'beginner',
+    600,
+    'published',
+    '00000000-0000-4000-8000-000000001001',
+    now()
+  ),
+  (
+    '00000000-0000-4000-8000-00000000a302',
+    '00000000-0000-4000-8000-000000000001',
+    NULL,
+    'mobility',
+    'Draft Shoulder Opener',
+    'draft-shoulder-opener',
+    'Draft instructions not yet published.',
+    'beginner',
+    300,
+    'draft',
+    '00000000-0000-4000-8000-000000001001',
+    NULL
+  )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.healthy_recipes (
+  id, organization_id, branch_id, title, slug, summary,
+  ingredients_jsonb, instructions_jsonb, prep_time_minutes, cook_time_minutes,
+  servings, dietary_tags, status, created_by, published_at
+)
+VALUES (
+  '00000000-0000-4000-8000-00000000a401',
+  '00000000-0000-4000-8000-000000000001',
+  NULL,
+  'Warm Moong Dal Khichdi',
+  'warm-moong-dal-khichdi',
+  'Comforting balanced one-pot meal with seasonal vegetables.',
+  '["1/2 cup yellow moong dal", "1/2 cup rice", "Seasonal veggies", "Turmeric & cumin"]'::jsonb,
+  '["Rinse dal and rice.", "Temper cumin gently.", "Simmer until soft and serve warm."]'::jsonb,
+  10,
+  20,
+  2,
+  ARRAY['vegetarian', 'balanced', 'gluten-free'],
+  'published',
+  '00000000-0000-4000-8000-000000001001',
+  now()
+)
+ON CONFLICT (id) DO NOTHING;

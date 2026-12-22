@@ -42,11 +42,15 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 
 | RPC Name | Allowed Roles | Purpose | Key Input | Output / Guarantees |
 |---|---|---|---|---|
-| `rpc_book_club_session` | `customer`, `branch_admin`+, | Book or waitlist a club session | `p_session_id` | Locks session row (`FOR UPDATE`), checks booking window, membership rule (`OD-12`), capacity → returns `booked` or `waitlisted` row; prevents overbooking |
-| `rpc_cancel_session_booking` | `customer` (self), `branch_admin`+ | Cancel booking | `p_booking_id`, `p_reason` | Checks cancellation deadline (`OD-12`); optionally promotes next waitlisted user if policy enables |
+| `rpc_book_club_session` | `customer`, `branch_admin`+ | Book or waitlist a club session | `p_session_id` | Locks `profiles` (3-booking cap) + `club_sessions` (`FOR UPDATE`), checks active membership (`grace` blocked), booking window, duplicate check, capacity → returns `booked` or `waitlisted` (`waitlisted_at`); writes `audit_logs` |
+| `rpc_accept_waitlist_offer` | `customer` (self) | Accept a 2-hour waitlist offer | `p_booking_id` | Revalidates active membership (`grace` blocked), `offer_expires_at > now()`, & <3 upcoming confirmed bookings; atomically transitions `offered` → `booked` + audits |
+| `rpc_cancel_session_booking` | `customer` (self), `branch_admin`+ | Cancel booking | `p_booking_id`, `p_reason` | Enforces **6h** cutoff for self-cancel (admin may override w/ reason); marks `cancelled`; promotes first eligible FIFO waitlisted member to `offered` (`offer_expires_at = now() + 2h`) + audits |
+| `rpc_admin_override_booking` | `branch_admin` (own branch, AAL2), `org_admin`/`org_owner` (AAL2) | Force cancel/book override | `p_session_id`, `p_customer_id`, `p_action`, `p_reason` | Mandatory reason; always audited (`operational`) |
 | `rpc_checkin_session_booking` | `coach` (assigned session), `branch_admin`+ | Mark attendance / no-show | `p_booking_id`, `p_status` | Records `checked_in_at`/`by`; emits idempotent reward point evaluation if rule active (`OD-10`) |
-| `rpc_register_event` | `customer`, `branch_admin`+ | Register for org/branch event or marathon | `p_event_id` | Locks event row, verifies branch eligibility (`branch_id IS NULL OR = user branch`), capacity/waitlist |
-| `rpc_cancel_event_registration` | `customer` (self), `branch_admin`+ | Cancel registration | `p_registration_id` | Marks `cancelled`, updates timestamp |
+| `rpc_register_event` | `customer`, `branch_admin`+ | Register for **free** event or marathon | `p_event_id`, `p_category_id` | Locks event (+ category) row, checks branch eligibility, capacity, duplicate check; assigns unique bib atomically if `bib_numbers_enabled` |
+| `rpc_cancel_event_registration` | `customer` (self), `branch_admin`+ | Cancel registration / request late cancel | `p_registration_id`, `p_reason` | ≥**48h** before start → immediate `cancelled`; <**48h** → creates `event_cancellation_requests` (`pending`) and sets `cancellation_requested` (NO refund — `OD-03` Option A) |
+| `rpc_decide_event_cancellation` | `branch_admin` (own branch, AAL2), `org_admin`/`org_owner` (AAL2) | Approve/reject <48h cancellation request | `p_request_id`, `p_approve`, `p_notes` | Updates request + registration state + writes `audit_logs` |
+| `rpc_cancel_event_by_organizer` | `branch_admin` (own branch, AAL2), `org_admin`/`org_owner` (AAL2) | Cancel entire event | `p_event_id`, `p_reason` | Marks event `cancelled`, cancels active registrations, **queues notifications for all registered participants**, writes `audit_logs` (NO refund — `OD-03` Option A) |
 | `rpc_checkin_event_registration` | `coach` (assigned), `branch_admin`+ | Check in / mark event completed | `p_registration_id`, `p_status`, `p_result_notes` | Updates status; triggers idempotent reward evaluation if rule active (`OD-10`) |
 | `rpc_mark_notification_read` | Any authenticated (self) | Mark notification(s) read | `p_notification_ids uuid[]` | Updates `read_at` & `status = 'read'` scoped to `auth.uid()` |
 | `rpc_analytics_summary` | `branch_admin` (own branch, AAL2), `org_admin`/`org_owner` (AAL2) | Parameterized dashboard KPIs | `p_branch_id`, `p_from`, `p_to` | Enforces branch scope; returns aggregated counts & minor-unit totals (`OD-18`) |
@@ -158,6 +162,14 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 #### `POST /food-gallery-retention-job` *(Scheduled / Cron-Only)*
 - **Auth:** `CRON_SHARED_SECRET` (constant-time compare).
 - **Purpose:** Purges binary objects for entries past `expires_at` (**90-day retention**) and abandoned `pending_upload` objects older than 24h; marks DB rows `deleted` (`deletion_reason = 'retention_90d'`).
+
+#### `POST /event-create-order` *(Paid Events — `OD-11`, `OD-01`)*
+- **Auth:** Authenticated `customer` (self) — checks `profiles.status = 'active'`, branch eligibility, event open & capacity available, no duplicate registration.
+- **Purpose:** Creates `event_registrations` (`status = 'pending_payment'`), `payment_orders` (`purpose = 'event_registration'`, authoritative server fee + configurable GST snapshot), and a Razorpay INR order. **Never** confirms registration or assigns a bib number on the client callback — confirmation & atomic bib assignment happen exclusively inside `payment-webhook` / `payment-reconcile`.
+
+#### `POST /session-waitlist-job` *(Scheduled / Cron-Only — `OD-12`)*
+- **Auth:** `CRON_SHARED_SECRET` (constant-time compare).
+- **Purpose:** Expires `session_bookings` where `status = 'offered'` AND `offer_expires_at <= now()` (`offer_expired`), promotes the next eligible FIFO `waitlisted` member (revalidating active membership + <3 upcoming confirmed bookings), sets `offer_expires_at = now() + 2 hours`, queues notification, and writes `audit_logs`.
 
 #### `POST /wellness-sync` *(Offline Queue Sync — `OD-15`)*
 - **Auth:** Authenticated `customer` (self only, **online**).

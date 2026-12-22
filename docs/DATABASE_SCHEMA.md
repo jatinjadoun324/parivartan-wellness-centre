@@ -79,7 +79,7 @@ erDiagram
 | `membership_source` | `'manual_admin'`, `'online_purchase'`, `'renewal'`, `'upgrade'` |
 | `membership_status` | `'pending_payment'`, `'active'`, `'grace'`, `'frozen'`, `'expired'`, `'cancelled'` |
 | `membership_freeze_status` | `'requested'`, `'approved'`, `'active'`, `'ended'`, `'rejected'`, `'cancelled'` |
-| `payment_order_purpose` | `'new_membership'`, `'renewal'`, `'upgrade_proration'`, `'auto_renewal'` |
+| `payment_order_purpose` | `'new_membership'`, `'renewal'`, `'upgrade_proration'`, `'auto_renewal'`, `'event_registration'` |
 | `payment_order_status` | `'created'`, `'pending'`, `'paid'`, `'failed'`, `'expired'`, `'cancelled'` |
 | `payment_method` | `'online_gateway'`, `'cash'`, `'bank_transfer'`, `'upi_manual'`, `'card_pos'`, `'other_manual'` |
 | `payment_status` | `'captured'`, `'failed'` |
@@ -90,10 +90,11 @@ erDiagram
 | `feedback_type` | `'food_entry'`, `'wellness_log'`, `'general'` |
 | `wellness_checkin_status` | `'thriving'`, `'steady'`, `'tired'`, `'stressed'`, `'low_energy'`, `'unwell'` |
 | `session_status` | `'draft'`, `'published'`, `'cancelled'`, `'completed'` |
-| `booking_status` | `'booked'`, `'waitlisted'`, `'cancelled'`, `'attended'`, `'no_show'` |
+| `booking_status` | `'booked'`, `'waitlisted'`, `'offered'`, `'offer_expired'`, `'cancelled'`, `'attended'`, `'no_show'` |
 | `event_type` | `'event'`, `'marathon'`, `'workshop'`, `'other'` |
 | `event_status` | `'draft'`, `'published'`, `'cancelled'`, `'completed'` |
-| `event_registration_status` | `'registered'`, `'waitlisted'`, `'cancelled'`, `'checked_in'`, `'completed'` |
+| `event_registration_status` | `'pending_payment'`, `'registered'`, `'waitlisted'`, `'cancellation_requested'`, `'cancelled'`, `'checked_in'`, `'completed'` |
+| `cancellation_request_status` | `'pending'`, `'approved'`, `'rejected'` |
 | `content_status` | `'draft'`, `'published'`, `'archived'` |
 | `exercise_category` | `'exercise'`, `'yoga'`, `'mobility'`, `'breathing'`, `'other'` |
 | `difficulty_level` | `'beginner'`, `'intermediate'`, `'advanced'` |
@@ -458,7 +459,7 @@ Additional `OD-08` tables (detailed in [M3_IMPLEMENTATION_PLAN.md](M3_IMPLEMENTA
 | `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
 
-#### `session_bookings`
+#### `session_bookings` *(Resolved `OD-12`: FIFO waitlist, 2h offer, 6h cutoff, max 3 upcoming)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
@@ -466,14 +467,19 @@ Additional `OD-08` tables (detailed in [M3_IMPLEMENTATION_PLAN.md](M3_IMPLEMENTA
 | `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
 | `session_id` | `UUID` | NOT NULL FK → `club_sessions(id)` | |
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
-| `status` | `booking_status` | NOT NULL | |
+| `status` | `booking_status` | NOT NULL | Includes `'offered'` and `'offer_expired'` |
 | `booked_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+| `waitlisted_at` | `TIMESTAMPTZ` | NULLable | Authoritative FIFO ordering key |
+| `offered_at` | `TIMESTAMPTZ` | NULLable | Set when seat offered to waitlisted member |
+| `offer_expires_at` | `TIMESTAMPTZ` | NULLable | `offered_at + interval '2 hours'` |
+| `confirmed_at` | `TIMESTAMPTZ` | NULLable | Set on direct book or accepted offer |
 | `cancelled_at` | `TIMESTAMPTZ` | NULLable | |
+| `cancellation_reason` | `TEXT` | NULLable | |
 | `checked_in_at` | `TIMESTAMPTZ` | NULLable | |
 | `checked_in_by` | `UUID` | NULLable FK → `profiles(id)` | |
-| **Constraint:** | Partial unique `(session_id, customer_id)` WHERE `status IN ('booked','waitlisted','attended')` | | Prevents duplicate active booking |
+| **Constraint:** | Partial unique `(session_id, customer_id)` WHERE `status IN ('booked','waitlisted','offered','attended')` | | Prevents duplicate active booking |
 
-#### `events`
+#### `events` *(Updated `OD-11`: free + paid INR, categories, optional bib numbers, 48h cutoff)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
@@ -487,12 +493,32 @@ Additional `OD-08` tables (detailed in [M3_IMPLEMENTATION_PLAN.md](M3_IMPLEMENTA
 | `ends_at` | `TIMESTAMPTZ` | NOT NULL `CHECK (ends_at > starts_at)` | |
 | `registration_opens_at` | `TIMESTAMPTZ` | NULLable | |
 | `registration_closes_at` | `TIMESTAMPTZ` | NULLable | |
+| `cancellation_cutoff_hours` | `INTEGER` | NOT NULL DEFAULT `48` | Participant self-cancel cutoff |
+| `cancellation_terms_text` | `TEXT` | NOT NULL | Displayed pre-registration & pre-payment |
 | `capacity` | `INTEGER` | NULLable `CHECK (capacity IS NULL OR capacity > 0)` | NULL = unlimited |
-| `is_paid` | `BOOLEAN` | NOT NULL DEFAULT `false` | Deferred per `OD-11` |
+| `is_paid` | `BOOLEAN` | NOT NULL DEFAULT `false` | INR via Razorpay (`OD-01`) |
+| `currency` | `CHAR(3)` | NOT NULL DEFAULT `'INR'` | CHECK `= 'INR'` |
+| `bib_numbers_enabled` | `BOOLEAN` | NOT NULL DEFAULT `false` | Optional event-specific bibs |
+| `bib_prefix` | `TEXT` | NULLable | Optional prefix (e.g., `PAR-`) |
+| `next_bib_number` | `INTEGER` | NOT NULL DEFAULT `1` | Incremented atomically on confirmation only |
 | `cover_storage_path` | `TEXT` | NULLable | Path in `content-media-private` |
 | `status` | `event_status` | NOT NULL DEFAULT `'draft'` | |
 | `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+#### `event_categories` *(Admin-configurable categories & pricing)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `event_id` | `UUID` | NOT NULL FK → `events(id)` | |
+| `name` | `TEXT` | NOT NULL | e.g., 5K Fun Run, 10K Timed |
+| `description` | `TEXT` | NULLable | |
+| `fee_minor` | `BIGINT` | NOT NULL DEFAULT `0 CHECK (fee_minor >= 0)` | Paise (`0` for free category) |
+| `capacity` | `INTEGER` | NULLable `CHECK (capacity IS NULL OR capacity > 0)` | Optional per-category cap |
+| `bib_prefix` | `TEXT` | NULLable | Overrides `events.bib_prefix` if set |
+| `sort_order` | `INTEGER` | NOT NULL DEFAULT `0` | |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
 
 #### `event_registrations`
 | Column | Type | Constraints | Notes |
@@ -500,15 +526,37 @@ Additional `OD-08` tables (detailed in [M3_IMPLEMENTATION_PLAN.md](M3_IMPLEMENTA
 | `id` | `UUID` | PK | |
 | `organization_id` | `UUID` | NOT NULL | |
 | `event_id` | `UUID` | NOT NULL FK → `events(id)` | |
+| `category_id` | `UUID` | NULLable FK → `event_categories(id)` | Required when event defines categories |
 | `branch_id` | `UUID` | NOT NULL | Customer's branch at registration |
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
-| `status` | `event_registration_status` | NOT NULL | |
+| `status` | `event_registration_status` | NOT NULL | Paid starts as `pending_payment` |
+| `fee_minor_snapshot` | `BIGINT` | NOT NULL DEFAULT `0` | Server-copied at checkout/registration |
+| `currency_snapshot` | `CHAR(3)` | NOT NULL DEFAULT `'INR'` | |
+| `bib_number` | `TEXT` | NULLable | Assigned **only on confirmed registration** |
 | `registered_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
 | `cancelled_at` | `TIMESTAMPTZ` | NULLable | |
 | `checked_in_at` | `TIMESTAMPTZ` | NULLable | |
 | `checked_in_by` | `UUID` | NULLable FK → `profiles(id)` | |
 | `result_notes` | `TEXT` | NULLable | Optional marathon finish notes (`OD-11`) |
-| **Constraint:** | Partial unique `(event_id, customer_id)` WHERE `status <> 'cancelled'` | | |
+| **Constraints:** | Partial unique `(event_id, customer_id)` WHERE `status <> 'cancelled'` · Partial unique `(event_id, bib_number)` WHERE `bib_number IS NOT NULL` | | No duplicates; unique bibs per event |
+
+#### `event_cancellation_requests` *(Late cancellations <48h requiring organizer approval)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | PK | |
+| `organization_id` | `UUID` | NOT NULL | |
+| `branch_id` | `UUID` | NULLable | Matches event scope |
+| `event_id` | `UUID` | NOT NULL FK → `events(id)` | |
+| `registration_id` | `UUID` | NOT NULL FK → `event_registrations(id)` | |
+| `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
+| `reason` | `TEXT` | NOT NULL | Mandatory participant explanation |
+| `status` | `cancellation_request_status` | NOT NULL DEFAULT `'pending'` | |
+| `decided_by` | `UUID` | NULLable FK → `profiles(id)` | |
+| `decision_notes` | `TEXT` | NULLable | |
+| `decided_at` | `TIMESTAMPTZ` | NULLable | |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
+
+> **Payment ledger reuse (`OD-01`, `OD-11`):** M4 extends `payment_orders` and `payments` with nullable `event_registration_id` alongside nullable `membership_id` and a strict exclusive-target CHECK (`num_nonnulls(membership_id, event_registration_id) = 1`). No duplicate event payment tables are created. **Strict NO-Refund Policy (`OD-03` Option A confirmed):** no `refunds` table is created (see [M4_IMPLEMENTATION_PLAN.md](M4_IMPLEMENTATION_PLAN.md)).
 
 ---
 
