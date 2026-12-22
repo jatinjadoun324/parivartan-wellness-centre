@@ -105,5 +105,7 @@ jobs:
             supabase/functions/media-create-view-url/index.ts \
             supabase/functions/media-delete-food-photo/index.ts \
             supabase/functions/food-gallery-retention-job/index.ts \
-            supabase/functions/wellness-sync/index.ts
-          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts supabase/functions/_shared/m3_media_test.ts
+            supabase/functions/wellness-sync/index.ts \
+            supabase/functions/event-create-order/index.ts \
+            supabase/functions/session-waitlist-job/index.ts
+          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts supabase/functions/_shared/m3_media_test.ts supabase/functions/_shared/m4_events_waitlist_test.ts
