@@ -64,6 +64,24 @@ class CustomerHomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.sessions),
+              icon: const Icon(Icons.event_available_outlined),
+              label: const Text('Club Sessions & Waitlist'),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.events),
+              icon: const Icon(Icons.emoji_events_outlined),
+              label: const Text('Events & Marathons'),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.content),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Yoga Library & Recipes'),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
               onPressed: () => context.push(AppRoutes.memberships),
               icon: const Icon(Icons.card_membership_outlined),
               label: const Text('My Membership & Receipts'),

@@ -8,6 +8,7 @@
 import { writeAuditLog } from "../_shared/audit.ts";
 import { createServiceRoleClient } from "../_shared/clients.ts";
 import { getRequestId, jsonResponse, errorResponse } from "../_shared/errors.ts";
+import { resolveSettlementRpc } from "../_shared/events.ts";
 import { createPaymentGatewayAdapter } from "../_shared/payment-gateway/factory.ts";
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -81,18 +82,34 @@ Deno.serve(async (req: Request): Promise<Response> => {
         throw new Error("Incomplete capture payload fields.");
       }
 
-      const { data: settleResult, error: settleError } = await serviceClient.rpc(
-        "fn_settle_verified_payment",
-        {
-          p_provider: adapter.providerName,
-          p_provider_order_id: providerOrderId,
-          p_provider_payment_id: providerPaymentId,
-          p_paid_amount_minor: amount,
-          p_paid_currency: currency,
-          p_tax_breakdown: {},
-          p_request_id: requestId,
-        },
-      );
+      // Route M2 membership vs M4 paid event orders cleanly through one verified webhook
+      const { data: orderMeta } = await serviceClient
+        .from("payment_orders")
+        .select("purpose")
+        .eq("provider", adapter.providerName)
+        .eq("provider_order_id", providerOrderId)
+        .maybeSingle();
+
+      const rpcName = resolveSettlementRpc(orderMeta?.purpose);
+      const { data: settleResult, error: settleError } =
+        rpcName === "fn_settle_verified_event_payment"
+          ? await serviceClient.rpc("fn_settle_verified_event_payment", {
+              p_provider: adapter.providerName,
+              p_provider_order_id: providerOrderId,
+              p_provider_payment_id: providerPaymentId,
+              p_amount_minor: amount,
+              p_currency: currency,
+              p_payload_jsonb: payload,
+            })
+          : await serviceClient.rpc("fn_settle_verified_payment", {
+              p_provider: adapter.providerName,
+              p_provider_order_id: providerOrderId,
+              p_provider_payment_id: providerPaymentId,
+              p_paid_amount_minor: amount,
+              p_paid_currency: currency,
+              p_tax_breakdown: {},
+              p_request_id: requestId,
+            });
 
       if (settleError) {
         throw new Error(settleError.message);
@@ -119,8 +136,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
           .update({ status: "failed", failure_reason: errorDesc })
           .eq("provider", adapter.providerName)
           .eq("provider_order_id", providerOrderId)
-          .select("id, organization_id, branch_id, membership_id, purpose")
+          .select("id, organization_id, branch_id, membership_id, event_registration_id, purpose")
           .maybeSingle();
+
+        // OD-11: Failed event payment releases reserved pending_payment slot (no bib consumed)
+        if (order && order.purpose === "event_registration" && order.event_registration_id) {
+          await serviceClient
+            .from("event_registrations")
+            .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+            .eq("id", order.event_registration_id)
+            .eq("status", "pending_payment");
+        }
 
         // OD-02: Failed renewal payments enter the 3-day grace-period workflow
         if (order && (order.purpose === "renewal" || order.purpose === "auto_renewal")) {
