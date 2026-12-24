@@ -655,3 +655,62 @@ VALUES (
   now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- =============================================================================
+-- M5 Synthetic Rewards Rules, Catalog & Branch B Session (ZERO real PII)
+-- =============================================================================
+
+INSERT INTO public.organization_reward_settings (
+  organization_id, routine_daily_point_cap, org_admin_max_adjustment, default_expiry_months
+)
+VALUES ('00000000-0000-4000-8000-000000000001', 30, 500, 12)
+ON CONFLICT (organization_id) DO NOTHING;
+
+INSERT INTO public.reward_rules (
+  id, organization_id, branch_id, action_code, title, points_delta,
+  counts_toward_daily_cap, expiry_months, is_active, created_by
+)
+VALUES
+  ('00000000-0000-4000-8000-00000000b101', '00000000-0000-4000-8000-000000000001', NULL, 'wellness_checkin', 'Daily wellness check-in', 5, true, 12, true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-00000000b102', '00000000-0000-4000-8000-000000000001', NULL, 'daily_habits_completed', 'Complete daily habit tracking', 5, true, 12, true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-00000000b103', '00000000-0000-4000-8000-000000000001', NULL, 'session_attended', 'Verified club session attendance', 15, true, 12, true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-00000000b104', '00000000-0000-4000-8000-000000000001', NULL, 'lesson_completed', 'Educational lesson completion', 10, true, 12, true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-00000000b105', '00000000-0000-4000-8000-000000000001', NULL, 'challenge_completed', 'Healthy-lifestyle challenge completion', 25, false, 12, true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-00000000b106', '00000000-0000-4000-8000-000000000001', NULL, 'event_participated', 'Organized event participation', 20, false, 12, true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-00000000b107', '00000000-0000-4000-8000-000000000001', NULL, 'marathon_completed', 'Marathon completion', 50, false, 12, true, '00000000-0000-4000-8000-000000001001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.rewards_catalog (
+  id, organization_id, branch_id, reward_type, title, description,
+  points_cost, stock_quantity, is_active, created_by
+)
+VALUES (
+  '00000000-0000-4000-8000-00000000b201',
+  '00000000-0000-4000-8000-000000000001',
+  NULL,
+  'complimentary_session',
+  'Complimentary Guest Session Pass',
+  'Non-cash, non-transferable single session pass.',
+  50,
+  5,
+  true,
+  '00000000-0000-4000-8000-000000001001'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- Branch B session (for Option 1 cross-branch booking tests)
+INSERT INTO public.club_sessions (
+  id, organization_id, branch_id, title, starts_at, ends_at, capacity, status, created_by
+)
+VALUES (
+  '00000000-0000-4000-8000-00000000b301',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000102',
+  'Branch B Evening Mobility',
+  now() + interval '6 days',
+  now() + interval '6 days 1 hour',
+  10,
+  'published',
+  '00000000-0000-4000-8000-000000001004'
+)
+ON CONFLICT (id) DO NOTHING;

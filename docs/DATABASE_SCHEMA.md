@@ -75,7 +75,12 @@ erDiagram
 | `record_status` | `'active'`, `'inactive'`, `'archived'` |
 | `profile_status` | `'invited'`, `'active'`, `'suspended'`, `'pending_deletion'`, `'deleted'` |
 | `invitation_status` | `'pending'`, `'accepted'`, `'revoked'`, `'expired'` |
-| `transfer_status` | `'requested'`, `'approved'`, `'completed'`, `'rejected'`, `'cancelled'` |
+| `transfer_status` | `'requested'`, `'source_reviewed'`, `'destination_accepted'`, `'approved'`, `'completed'`, `'rejected'`, `'cancelled'` |
+| `point_entry_type` | `'earn'`, `'redeem'`, `'expire'`, `'adjustment'`, `'reversal'` |
+| `reward_type` | `'merchandise'`, `'discount_coupon'`, `'complimentary_session'`, `'event_benefit'` |
+| `redemption_status` | `'requested'`, `'approved'`, `'fulfilled'`, `'cancelled_reversed'` |
+| `adjustment_request_status` | `'pending'`, `'approved'`, `'rejected'` |
+| `notification_priority` | `'standard'`, `'promotional'`, `'critical_security'` |
 | `membership_source` | `'manual_admin'`, `'online_purchase'`, `'renewal'`, `'upgrade'` |
 | `membership_status` | `'pending_payment'`, `'active'`, `'grace'`, `'frozen'`, `'expired'`, `'cancelled'` |
 | `membership_freeze_status` | `'requested'`, `'approved'`, `'active'`, `'ended'`, `'rejected'`, `'cancelled'` |
@@ -206,7 +211,7 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 | **CHECK Constraint:** | `(is_active = true AND unassigned_at IS NULL AND unassigned_by IS NULL) OR (is_active = false AND unassigned_at IS NOT NULL)` | | Enforces clean lifecycle state |
 | **Indexes:** | **Partial UNIQUE `(customer_id)` WHERE `is_active = true`** (enforces 1 active coach per customer at DB level); index `(organization_id, branch_id, coach_id)` WHERE `is_active = true`; history index `(customer_id, assigned_at DESC)` | | Atomic reassignment + fast RLS lookup |
 
-#### `branch_transfers`
+#### `branch_transfers` *(Multi-Step Approval Workflow — `OD-05`)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
@@ -214,13 +219,16 @@ Single source of truth for RBAC and location scoping. Never read roles from JWT 
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
 | `from_branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
 | `to_branch_id` | `UUID` | NOT NULL | Composite FK → `branches`; `CHECK (from_branch_id <> to_branch_id)` |
-| `status` | `transfer_status` | NOT NULL DEFAULT `'requested'` | |
-| `effective_at` | `TIMESTAMPTZ` | NULLable | |
-| `reason` | `TEXT` | NULLable | |
-| `requested_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
-| `approved_by` | `UUID` | NULLable FK → `profiles(id)` | Policy per `OD-05` |
-| `decided_at` | `TIMESTAMPTZ` | NULLable | |
-| `completed_at` | `TIMESTAMPTZ` | NULLable | |
+| `status` | `transfer_status` | NOT NULL DEFAULT `'requested'` | Multi-step state machine |
+| `effective_at` | `TIMESTAMPTZ` | NULLable | Transfer executes when `now() >= effective_at` |
+| `reason` | `TEXT` | NOT NULL | Mandatory transfer rationale |
+| `requested_by` | `UUID` | NOT NULL FK → `profiles(id)` | Customer or source `branch_admin` |
+| `source_reviewed_by` / `source_reviewed_at` | `UUID` / `TIMESTAMPTZ` | NULLable | Source `branch_admin` review |
+| `dest_accepted_by` / `dest_accepted_at` | `UUID` / `TIMESTAMPTZ` | NULLable | Destination `branch_admin` acceptance |
+| `approved_by` / `decided_at` | `UUID` / `TIMESTAMPTZ` | NULLable | `org_admin` final approval (`org_owner` override) |
+| `is_owner_override` | `BOOLEAN` | NOT NULL DEFAULT `false` | Logged with `ownership` audit category |
+| `override_reason` | `TEXT` | NULLable | Mandatory when `is_owner_override = true` |
+| `completed_at` | `TIMESTAMPTZ` | NULLable | Set when transfer atomically applied |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
 
 #### `user_consents`
@@ -604,39 +612,45 @@ Additional `OD-08` tables (detailed in [M3_IMPLEMENTATION_PLAN.md](M3_IMPLEMENTA
 | `published_at` | `TIMESTAMPTZ` | NULLable | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
 
-#### `reward_rules`
-Exact rule definitions & point values remain pending `OD-10`.
+#### `reward_rules` *(Resolved `OD-10`: configurable earn rules, 30/day routine cap, zero forbidden actions)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
 | `organization_id` | `UUID` | NOT NULL | |
 | `branch_id` | `UUID` | NULLable | `NULL` = org-wide |
-| `action_code` | `TEXT` | NOT NULL | e.g., `session_attended`, `event_completed` (TBD `OD-10`) |
+| `action_code` | `TEXT` | NOT NULL | `wellness_checkin` (5), `daily_habits_completed` (5), `session_attended` (15), `lesson_completed` (10), `challenge_completed` (25), `event_participated` (20), `marathon_completed` (50) |
 | `title` | `TEXT` | NOT NULL | |
-| `points_delta` | `INTEGER` | NOT NULL | Positive earn rule |
-| `max_per_day` | `INTEGER` | NULLable `CHECK (max_per_day > 0)` | Daily cap |
-| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `false` | Activated once `OD-10` finalized |
-| `effective_from` / `effective_to` | `TIMESTAMPTZ` | NULLable | |
+| `points_delta` | `INTEGER` | NOT NULL `CHECK (points_delta > 0)` | Positive earn value |
+| `counts_toward_daily_cap` | `BOOLEAN` | NOT NULL DEFAULT `true` | `false` for events & challenges |
+| `max_per_day` | `INTEGER` | NULLable `CHECK (max_per_day > 0)` | Per-action cap |
+| `expiry_months` | `INTEGER` | NOT NULL DEFAULT `12` | 12-month expiry window |
+| `is_active` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
 | `created_by` | `UUID` | NOT NULL FK → `profiles(id)` | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
 
-#### `point_ledger` *(Append-Only)*
+#### `point_ledger` *(Append-Only — NEVER overwrite balance directly)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `UUID` | PK | |
 | `organization_id` | `UUID` | NOT NULL | |
-| `branch_id` | `UUID` | NOT NULL | Composite FK → `branches` |
+| `branch_id` | `UUID` | NOT NULL | Preserved historical branch attribution |
 | `customer_id` | `UUID` | NOT NULL FK → `profiles(id)` | |
 | `rule_id` | `UUID` | NULLable FK → `reward_rules(id)` | |
-| `source_type` | `TEXT` | NOT NULL | e.g., `session_booking`, `event_registration`, `manual_adjustment`, `reversal` |
+| `entry_type` | `point_entry_type` | NOT NULL | `earn`, `redeem`, `expire`, `adjustment`, `reversal` |
+| `source_type` | `TEXT` | NOT NULL | e.g., `wellness_log`, `session_booking`, `event_registration`, `redemption`, `manual_adjustment`, `expiry_job` |
 | `source_id` | `UUID` | NULLable | |
 | `points_delta` | `INTEGER` | NOT NULL `CHECK (points_delta <> 0)` | Positive or negative |
+| `expires_at` | `TIMESTAMPTZ` | NULLable | `created_at + 12 months` for positive earn lots |
 | `reason` | `TEXT` | NOT NULL | |
-| `idempotency_key` | `TEXT` | NOT NULL UNIQUE | Prevents double awards |
+| `idempotency_key` | `TEXT` | NOT NULL UNIQUE | Prevents duplicate awards/expiries |
 | `awarded_by` | `UUID` | NULLable FK → `profiles(id)` | NULL for automated awards |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
 
-> Derived balance view: `customer_point_balances` aggregates `SUM(points_delta)` per `(organization_id, customer_id)`.
+Additional `OD-10` tables (detailed in [M5_IMPLEMENTATION_PLAN.md](M5_IMPLEMENTATION_PLAN.md)):
+- `rewards_catalog` (`reward_type`, `points_cost > 0`, `stock_quantity`, `is_active`, `branch_id` NULL = org-wide)
+- `reward_redemptions` (`status`: `requested` → `approved` → `fulfilled` | `cancelled_reversed`, `points_spent`, `ledger_entry_id`, `reversal_ledger_entry_id`)
+- `point_adjustment_requests` (`requested_by`, `points_delta`, mandatory `reason`, `approved_by`, `status`; `org_admin` limit enforced via org config, `org_owner` for exceptional)
+- `customer_point_balances` view (`SUM(points_delta)` excluding expired unredeemed lots, non-negative enforced atomically on redemption).
 
 ---
 
@@ -655,14 +669,20 @@ Exact rule definitions & point values remain pending `OD-10`.
 | `last_seen_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | |
 
-#### `notification_preferences`
+#### `notification_preferences` *(Updated `OD-13`: category toggles + quiet hours)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| `user_id` | `UUID` | PK/Composite FK → `profiles(id)` | |
-| `category` | `TEXT` | PK/Composite | e.g., `membership`, `coach_feedback`, `sessions`, `events`, `rewards`, `system` |
-| `push_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
-| `in_app_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `user_id` | `UUID` | PK FK → `profiles(id)` | |
+| `promotional_enabled` | `BOOLEAN` | NOT NULL DEFAULT `false` | Opt-in recommended |
+| `session_event_reminders_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `wellness_reminders_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `challenge_reward_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | |
+| `quiet_hours_enabled` | `BOOLEAN` | NOT NULL DEFAULT `true` | Non-urgent deferred during quiet hours |
+| `quiet_hours_start` | `TIME` | NOT NULL DEFAULT `'21:00'` | User's local timezone |
+| `quiet_hours_end` | `TIME` | NOT NULL DEFAULT `'08:00'` | User's local timezone |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT `now()` | |
+
+> **Note:** `notifications` gains `priority notification_priority NOT NULL DEFAULT 'standard'`, `scheduled_for TIMESTAMPTZ`, `deferred_until TIMESTAMPTZ`, and `dedupe_key TEXT UNIQUE` (prevents repeated/duplicate reminders). Critical account-security notifications (`priority = 'critical_security'`) always bypass quiet hours.
 
 #### `notifications`
 | Column | Type | Constraints | Notes |
