@@ -107,5 +107,9 @@ jobs:
             supabase/functions/food-gallery-retention-job/index.ts \
             supabase/functions/wellness-sync/index.ts \
             supabase/functions/event-create-order/index.ts \
-            supabase/functions/session-waitlist-job/index.ts
-          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts supabase/functions/_shared/m3_media_test.ts supabase/functions/_shared/m4_events_waitlist_test.ts
+            supabase/functions/session-waitlist-job/index.ts \
+            supabase/functions/branch-transfer-process/index.ts \
+            supabase/functions/rewards-expiry-job/index.ts \
+            supabase/functions/notifications-schedule-job/index.ts \
+            supabase/functions/notifications-dispatch/index.ts
+          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts supabase/functions/_shared/m3_media_test.ts supabase/functions/_shared/m4_events_waitlist_test.ts supabase/functions/_shared/m5_transfers_rewards_notifications_test.ts
