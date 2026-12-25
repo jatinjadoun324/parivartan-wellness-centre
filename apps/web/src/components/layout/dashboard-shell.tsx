@@ -4,6 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
+  ArrowRightLeft,
+  Award,
+  Bell,
   BookOpen,
   Building2,
   CalendarDays,
@@ -31,11 +34,14 @@ export interface NavItem {
     | "members"
     | "invitations"
     | "assignments"
+    | "transfers"
     | "plans"
     | "memberships"
     | "payments"
     | "sessions"
     | "events"
+    | "rewards"
+    | "notifications"
     | "content"
     | "tax"
     | "audit";
@@ -47,11 +53,14 @@ export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
   { label: "Members & Coaches", href: "/members", icon: "members" },
   { label: "Invitations", href: "/invitations", icon: "invitations" },
   { label: "Coach Assignments", href: "/assignments", icon: "assignments" },
+  { label: "Transfers", href: "/transfers", icon: "transfers" },
   { label: "Plans", href: "/plans", icon: "plans" },
   { label: "Memberships", href: "/memberships", icon: "memberships" },
   { label: "Payments", href: "/payments", icon: "payments" },
   { label: "Sessions", href: "/sessions", icon: "sessions" },
   { label: "Events", href: "/events", icon: "events" },
+  { label: "Rewards", href: "/rewards", icon: "rewards" },
+  { label: "Notifications", href: "/notifications", icon: "notifications" },
   { label: "Content Library", href: "/content", icon: "content" },
   { label: "Tax & GST Settings", href: "/tax-settings", icon: "tax" },
   { label: "Audit Logs", href: "/audit-logs", icon: "audit" },
@@ -69,6 +78,8 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
       return <MailPlus className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "assignments":
       return <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "transfers":
+      return <ArrowRightLeft className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "plans":
       return <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "memberships":
@@ -79,6 +90,10 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
       return <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "events":
       return <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "rewards":
+      return <Award className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "notifications":
+      return <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "content":
       return <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "tax":
