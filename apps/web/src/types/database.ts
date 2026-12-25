@@ -5,7 +5,89 @@ export type Database = {
   
   "public": {
           Tables: {
-            "audit_logs": {
+            "account_deletion_requests": {
+                  Row: {
+                    "completed_at": string | null,"fulfillment_due_at": string,"id": string,"organization_id": string,"reason_category": string | null,"requested_at": string,"retained_categories_jsonb": NonNullable<Json>,"review_due_at": string,"review_notes": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"status": Database["public"]['Enums']["deletion_request_status"],"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "completed_at"?: string | null,"fulfillment_due_at"?: string,"id"?: string,"organization_id": string,"reason_category"?: string | null,"requested_at"?: string,"retained_categories_jsonb"?: NonNullable<Json>,"review_due_at"?: string,"review_notes"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: Database["public"]['Enums']["deletion_request_status"],"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "completed_at"?: string | null,"fulfillment_due_at"?: string,"id"?: string,"organization_id"?: string,"reason_category"?: string | null,"requested_at"?: string,"retained_categories_jsonb"?: NonNullable<Json>,"review_due_at"?: string,"review_notes"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: Database["public"]['Enums']["deletion_request_status"],"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_deletion_requests_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "account_deletion_requests_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "account_deletion_requests_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "account_deletion_requests_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "account_deletion_requests_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
+                },"age_eligibility_attestations": {
+                  Row: {
+                    "attested_at": string,"id": string,"is_18_plus_confirmed": boolean,"notice_version_id": string | null,"organization_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attested_at"?: string,"id"?: string,"is_18_plus_confirmed": boolean,"notice_version_id"?: string | null,"organization_id": string,"user_id": string
+                  }
+                  Update: {
+                    "attested_at"?: string,"id"?: string,"is_18_plus_confirmed"?: boolean,"notice_version_id"?: string | null,"organization_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "age_eligibility_attestations_notice_version_id_fkey"
+      columns: ["notice_version_id"]
+isOneToOne: false
+      referencedRelation: "privacy_notice_versions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "age_eligibility_attestations_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "age_eligibility_attestations_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "age_eligibility_attestations_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
+                },"audit_logs": {
                   Row: {
                     "action": string,"actor_id": string | null,"actor_role": Database["public"]['Enums']["app_role"] | null,"after_state_jsonb": Json | null,"before_state_jsonb": Json | null,"branch_id": string | null,"created_at": string,"entity_id": string | null,"entity_type": string,"id": string,"ip_hash": string | null,"log_category": Database["public"]['Enums']["audit_log_category"],"metadata_jsonb": NonNullable<Json>,"organization_id": string,"request_id": string | null
                   }
@@ -367,6 +449,102 @@ isOneToOne: false
       referencedColumns: ["customer_id"]
     }
                   ]
+                },"data_export_jobs": {
+                  Row: {
+                    "branch_id": string | null,"completed_at": string | null,"created_at": string,"error_message": string | null,"expires_at": string,"filters_jsonb": NonNullable<Json>,"format": Database["public"]['Enums']["export_format"],"id": string,"organization_id": string,"report_type": string,"requested_by": string,"requested_role": Database["public"]['Enums']["app_role"],"row_count": number | null,"status": Database["public"]['Enums']["export_status"],"storage_path": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"completed_at"?: string | null,"created_at"?: string,"error_message"?: string | null,"expires_at"?: string,"filters_jsonb"?: NonNullable<Json>,"format": Database["public"]['Enums']["export_format"],"id"?: string,"organization_id": string,"report_type": string,"requested_by": string,"requested_role": Database["public"]['Enums']["app_role"],"row_count"?: number | null,"status"?: Database["public"]['Enums']["export_status"],"storage_path"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"completed_at"?: string | null,"created_at"?: string,"error_message"?: string | null,"expires_at"?: string,"filters_jsonb"?: NonNullable<Json>,"format"?: Database["public"]['Enums']["export_format"],"id"?: string,"organization_id"?: string,"report_type"?: string,"requested_by"?: string,"requested_role"?: Database["public"]['Enums']["app_role"],"row_count"?: number | null,"status"?: Database["public"]['Enums']["export_status"],"storage_path"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "data_export_jobs_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "data_export_jobs_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "data_export_jobs_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "dej_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"data_retention_policies": {
+                  Row: {
+                    "data_category": Database["public"]['Enums']["retention_data_category"],"description": string,"id": string,"organization_id": string,"requires_legal_ca_review": boolean,"retention_days": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "data_category": Database["public"]['Enums']["retention_data_category"],"description": string,"id"?: string,"organization_id": string,"requires_legal_ca_review"?: boolean,"retention_days"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "data_category"?: Database["public"]['Enums']["retention_data_category"],"description"?: string,"id"?: string,"organization_id"?: string,"requires_legal_ca_review"?: boolean,"retention_days"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "data_retention_policies_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "data_retention_policies_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "data_retention_policies_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    }
+                  ]
+                },"deletion_tombstone_registry": {
+                  Row: {
+                    "completed_at": string,"deleted_user_id": string,"deletion_request_id": string,"organization_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "completed_at"?: string,"deleted_user_id": string,"deletion_request_id": string,"organization_id": string
+                  }
+                  Update: {
+                    "completed_at"?: string,"deleted_user_id"?: string,"deletion_request_id"?: string,"organization_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "deletion_tombstone_registry_deletion_request_id_fkey"
+      columns: ["deletion_request_id"]
+isOneToOne: false
+      referencedRelation: "account_deletion_requests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "deletion_tombstone_registry_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"device_tokens": {
                   Row: {
                     "created_at": string,"device_label": string | null,"fcm_token": string,"id": string,"is_active": boolean,"last_seen_at": string,"organization_id": string,"platform": string,"updated_at": string,"user_id": string
@@ -707,6 +885,62 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organizations"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"legal_holds": {
+                  Row: {
+                    "counsel_reference": string | null,"customer_id": string,"expires_at": string | null,"hold_scope": string,"id": string,"is_active": boolean,"lifted_at": string | null,"lifted_by": string | null,"organization_id": string,"placed_at": string,"placed_by": string,"reason": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "counsel_reference"?: string | null,"customer_id": string,"expires_at"?: string | null,"hold_scope": string,"id"?: string,"is_active"?: boolean,"lifted_at"?: string | null,"lifted_by"?: string | null,"organization_id": string,"placed_at"?: string,"placed_by": string,"reason": string
+                  }
+                  Update: {
+                    "counsel_reference"?: string | null,"customer_id"?: string,"expires_at"?: string | null,"hold_scope"?: string,"id"?: string,"is_active"?: boolean,"lifted_at"?: string | null,"lifted_by"?: string | null,"organization_id"?: string,"placed_at"?: string,"placed_by"?: string,"reason"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "legal_holds_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "legal_holds_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "legal_holds_lifted_by_fkey"
+      columns: ["lifted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "legal_holds_lifted_by_fkey"
+      columns: ["lifted_by"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "legal_holds_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "legal_holds_placed_by_fkey"
+      columns: ["placed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "legal_holds_placed_by_fkey"
+      columns: ["placed_by"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
     }
                   ]
                 },"membership_freeze_requests": {
@@ -1417,6 +1651,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"privacy_notice_versions": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"is_active": boolean,"language_code": string,"notice_code": string,"organization_id": string,"published_at": string,"summary": string,"title": string,"version_label": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"is_active"?: boolean,"language_code": string,"notice_code": string,"organization_id": string,"published_at"?: string,"summary": string,"title": string,"version_label": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"is_active"?: boolean,"language_code"?: string,"notice_code"?: string,"organization_id"?: string,"published_at"?: string,"summary"?: string,"title"?: string,"version_label"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "privacy_notice_versions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "privacy_notice_versions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
+    },{
+      foreignKeyName: "privacy_notice_versions_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "avatar_storage_path": string | null,"created_at": string,"deleted_at": string | null,"deletion_requested_at": string | null,"email": string | null,"full_name": string,"home_branch_id": string | null,"id": string,"organization_id": string,"phone": string | null,"preferred_language": string,"status": Database["public"]['Enums']["profile_status"],"timezone": string | null,"updated_at": string
@@ -1633,8 +1899,52 @@ isOneToOne: false
       foreignKeyName: "session_bookings_session_id_fkey"
       columns: ["session_id"]
 isOneToOne: false
+      referencedRelation: "analytics_session_attendance"
+      referencedColumns: ["session_id"]
+    },{
+      foreignKeyName: "session_bookings_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
       referencedRelation: "club_sessions"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"user_consents": {
+                  Row: {
+                    "granted": boolean,"id": string,"ip_hash": string | null,"notice_version_id": string,"organization_id": string,"purpose_code": string,"recorded_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "granted": boolean,"id"?: string,"ip_hash"?: string | null,"notice_version_id": string,"organization_id": string,"purpose_code": string,"recorded_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "granted"?: boolean,"id"?: string,"ip_hash"?: string | null,"notice_version_id"?: string,"organization_id"?: string,"purpose_code"?: string,"recorded_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_consents_notice_version_id_fkey"
+      columns: ["notice_version_id"]
+isOneToOne: false
+      referencedRelation: "privacy_notice_versions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_consents_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_consents_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_consents_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "v_coach_assigned_customers"
+      referencedColumns: ["customer_id"]
     }
                   ]
                 },"user_invitations": {
@@ -1886,7 +2196,101 @@ isOneToOne: false
                 }
           }
           Views: {
-            "customer_point_balances": {
+            "analytics_branch_membership_summary": {
+                  Row: {
+                    "active_count": number,"branch_id": string,"expired_count": number,"frozen_count": number,"grace_count": number,"new_count_all_time": number,"organization_id": string,"renewals_all_time": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_memberships_org_branch"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "memberships_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"analytics_collections_daily": {
+                  Row: {
+                    "branch_id": string,"collection_date": string | null,"completed_refunds_minor": number,"currency": string,"gross_collections_minor": number,"is_online": boolean | null,"method": Database["public"]['Enums']["payment_method"],"net_collections_minor": number,"organization_id": string,"payment_count": number,"refund_policy_label": string,"revenue_source": string | null,"status": Database["public"]['Enums']["payment_status"],"subtotal_minor": number,"tax_minor": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_payments_org_branch"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "payments_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"analytics_event_participation": {
+                  Row: {
+                    "branch_id": string,"confirmed_registrations": number,"event_id": string,"organization_id": string,"verified_participation": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "event_registrations_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "event_registrations_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"analytics_rewards_summary": {
+                  Row: {
+                    "branch_id": string,"challenge_enrolments_label": string,"organization_id": string,"points_issued": number,"points_redeemed": number,"verified_challenge_completions": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "pl_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "point_ledger_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"analytics_session_attendance": {
+                  Row: {
+                    "attendance_rate_pct": number | null,"branch_id": string,"capacity": number,"confirmed_bookings": number,"no_show_count": number,"organization_id": string,"session_id": string,"session_status": Database["public"]['Enums']["session_status"],"starts_at": string,"verified_attendance": number,"waitlisted_count": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "club_sessions_branch_fk"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"customer_point_balances": {
                   Row: {
                     "available_points": number,"customer_id": string,"lifetime_earned": number,"organization_id": string,"total_redeemed": number
                   }
@@ -1977,6 +2381,9 @@ isOneToOne: false
                            },
 "fn_award_points":
 { Args: { "p_action_code": string,"p_customer_id": string,"p_idempotency_key": string,"p_reason"?: string,"p_source_id": string,"p_source_type": string }; Returns: Json
+                           },
+"fn_complete_account_deletion":
+{ Args: { "p_request_id": string }; Returns: Json
                            },
 "fn_create_manual_membership":
 { Args: { "p_actor_id": string,"p_actor_role": Database["public"]['Enums']["app_role"],"p_backdate_reason"?: string,"p_branch_id": string,"p_customer_id": string,"p_external_reference": string,"p_notes"?: string,"p_organization_id": string,"p_payment_method": Database["public"]['Enums']["payment_method"],"p_plan_id": string,"p_request_id"?: string,"p_starts_at": string }; Returns: Json
@@ -2239,6 +2646,24 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"rpc_get_analytics_summary":
+{ Args: { "p_branch_id"?: string,"p_date_from"?: string,"p_date_to"?: string,"p_payment_status"?: Database["public"]['Enums']["payment_status"],"p_plan_id"?: string }; Returns: Json
+                           },
+"rpc_record_18plus_attestation":
+{ Args: { "p_is_18_plus": boolean,"p_notice_version_id"?: string }; Returns: {
+              "attested_at": string,
+"id": string,
+"is_18_plus_confirmed": boolean,
+"notice_version_id": string | null,
+"organization_id": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "age_eligibility_attestations"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "rpc_redeem_reward":
 { Args: { "p_reward_id": string }; Returns: {
               "branch_id": string,
@@ -2340,10 +2765,56 @@ isOneToOne: false
         to: "point_adjustment_requests"
         isOneToOne: true
         isSetofReturn: false
+      } },
+"rpc_review_account_deletion":
+{ Args: { "p_decision": string,"p_hold_scope"?: string,"p_notes"?: string,"p_request_id": string }; Returns: {
+              "completed_at": string | null,
+"fulfillment_due_at": string,
+"id": string,
+"organization_id": string,
+"reason_category": string | null,
+"requested_at": string,
+"retained_categories_jsonb": NonNullable<Json>,
+"review_due_at": string,
+"review_notes": string | null,
+"reviewed_at": string | null,
+"reviewed_by": string | null,
+"status": Database["public"]['Enums']["deletion_request_status"],
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "account_deletion_requests"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"rpc_submit_account_deletion":
+{ Args: { "p_reason_category"?: string }; Returns: {
+              "completed_at": string | null,
+"fulfillment_due_at": string,
+"id": string,
+"organization_id": string,
+"reason_category": string | null,
+"requested_at": string,
+"retained_categories_jsonb": NonNullable<Json>,
+"review_due_at": string,
+"review_notes": string | null,
+"reviewed_at": string | null,
+"reviewed_by": string | null,
+"status": Database["public"]['Enums']["deletion_request_status"],
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "account_deletion_requests"
+        isOneToOne: true
+        isSetofReturn: false
       } }
           }
           Enums: {
-            "adjustment_request_status": "pending"|"approved"|"rejected","app_role": "customer"|"coach"|"branch_admin"|"org_admin"|"org_owner","audit_log_category": "operational"|"security"|"auth"|"ownership"|"system","booking_status": "booked"|"waitlisted"|"offered"|"offer_expired"|"cancelled"|"attended"|"no_show","cancellation_request_status": "pending"|"approved"|"rejected","content_status": "draft"|"published"|"archived","difficulty_level": "beginner"|"intermediate"|"advanced","event_registration_status": "pending_payment"|"registered"|"waitlisted"|"cancellation_requested"|"cancelled"|"checked_in"|"completed","event_status": "draft"|"published"|"cancelled"|"completed","event_type": "event"|"marathon"|"workshop"|"other","exercise_category": "exercise"|"yoga"|"mobility"|"breathing"|"other","feedback_type": "food_entry"|"wellness_log"|"general","invitation_status": "pending"|"accepted"|"revoked"|"expired","meal_type": "breakfast"|"lunch"|"dinner"|"snack"|"beverage"|"other","membership_freeze_status": "requested"|"approved"|"active"|"ended"|"rejected"|"cancelled","membership_source": "manual_admin"|"online_purchase"|"renewal"|"upgrade","membership_status": "pending_payment"|"active"|"grace"|"frozen"|"expired"|"cancelled","notification_channel": "in_app"|"push","notification_priority": "standard"|"promotional"|"critical_security","notification_status": "queued"|"sent"|"failed"|"read","payment_method": "online_gateway"|"cash"|"bank_transfer"|"upi_manual"|"card_pos"|"other_manual","payment_order_purpose": "new_membership"|"renewal"|"upgrade_proration"|"auto_renewal"|"event_registration","payment_order_status": "created"|"pending"|"paid"|"failed"|"expired"|"cancelled","payment_status": "captured"|"failed","point_entry_type": "earn"|"redeem"|"expire"|"adjustment"|"reversal","profile_status": "invited"|"active"|"suspended"|"pending_deletion"|"deleted","record_status": "active"|"inactive"|"archived","redemption_status": "requested"|"approved"|"fulfilled"|"cancelled_reversed","reward_type": "merchandise"|"discount_coupon"|"complimentary_session"|"event_benefit","session_status": "draft"|"published"|"cancelled"|"completed","tax_document_type": "payment_receipt"|"tax_invoice","transfer_status": "requested"|"source_reviewed"|"destination_accepted"|"approved"|"completed"|"rejected"|"cancelled","upload_status": "pending_upload"|"uploaded"|"validated"|"rejected"|"deleted","webhook_processing_status": "received"|"processed"|"ignored_duplicate"|"failed"|"invalid_signature","wellness_checkin_status": "thriving"|"steady"|"tired"|"stressed"|"low_energy"|"unwell"
+            "adjustment_request_status": "pending"|"approved"|"rejected","app_role": "customer"|"coach"|"branch_admin"|"org_admin"|"org_owner","audit_log_category": "operational"|"security"|"auth"|"ownership"|"system","booking_status": "booked"|"waitlisted"|"offered"|"offer_expired"|"cancelled"|"attended"|"no_show","cancellation_request_status": "pending"|"approved"|"rejected","content_status": "draft"|"published"|"archived","deletion_request_status": "requested"|"in_review"|"legal_hold"|"verified_pending_purge"|"completed"|"cancelled","difficulty_level": "beginner"|"intermediate"|"advanced","event_registration_status": "pending_payment"|"registered"|"waitlisted"|"cancellation_requested"|"cancelled"|"checked_in"|"completed","event_status": "draft"|"published"|"cancelled"|"completed","event_type": "event"|"marathon"|"workshop"|"other","exercise_category": "exercise"|"yoga"|"mobility"|"breathing"|"other","export_format": "csv"|"pdf"|"json","export_status": "queued"|"ready"|"expired"|"failed","feedback_type": "food_entry"|"wellness_log"|"general","invitation_status": "pending"|"accepted"|"revoked"|"expired","meal_type": "breakfast"|"lunch"|"dinner"|"snack"|"beverage"|"other","membership_freeze_status": "requested"|"approved"|"active"|"ended"|"rejected"|"cancelled","membership_source": "manual_admin"|"online_purchase"|"renewal"|"upgrade","membership_status": "pending_payment"|"active"|"grace"|"frozen"|"expired"|"cancelled","notification_channel": "in_app"|"push","notification_priority": "standard"|"promotional"|"critical_security","notification_status": "queued"|"sent"|"failed"|"read","payment_method": "online_gateway"|"cash"|"bank_transfer"|"upi_manual"|"card_pos"|"other_manual","payment_order_purpose": "new_membership"|"renewal"|"upgrade_proration"|"auto_renewal"|"event_registration","payment_order_status": "created"|"pending"|"paid"|"failed"|"expired"|"cancelled","payment_status": "captured"|"failed","point_entry_type": "earn"|"redeem"|"expire"|"adjustment"|"reversal","profile_status": "invited"|"active"|"suspended"|"pending_deletion"|"deleted","record_status": "active"|"inactive"|"archived","redemption_status": "requested"|"approved"|"fulfilled"|"cancelled_reversed","retention_data_category": "food_gallery_photos"|"pending_uploads"|"exports_private_files"|"operational_personal_data"|"security_access_logs"|"gst_accounting_records"|"backups_post_deletion","reward_type": "merchandise"|"discount_coupon"|"complimentary_session"|"event_benefit","session_status": "draft"|"published"|"cancelled"|"completed","tax_document_type": "payment_receipt"|"tax_invoice","transfer_status": "requested"|"source_reviewed"|"destination_accepted"|"approved"|"completed"|"rejected"|"cancelled","upload_status": "pending_upload"|"uploaded"|"validated"|"rejected"|"deleted","webhook_processing_status": "received"|"processed"|"ignored_duplicate"|"failed"|"invalid_signature","wellness_checkin_status": "thriving"|"steady"|"tired"|"stressed"|"low_energy"|"unwell"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -2459,7 +2930,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "adjustment_request_status": ["pending", "approved", "rejected"],"app_role": ["customer", "coach", "branch_admin", "org_admin", "org_owner"],"audit_log_category": ["operational", "security", "auth", "ownership", "system"],"booking_status": ["booked", "waitlisted", "offered", "offer_expired", "cancelled", "attended", "no_show"],"cancellation_request_status": ["pending", "approved", "rejected"],"content_status": ["draft", "published", "archived"],"difficulty_level": ["beginner", "intermediate", "advanced"],"event_registration_status": ["pending_payment", "registered", "waitlisted", "cancellation_requested", "cancelled", "checked_in", "completed"],"event_status": ["draft", "published", "cancelled", "completed"],"event_type": ["event", "marathon", "workshop", "other"],"exercise_category": ["exercise", "yoga", "mobility", "breathing", "other"],"feedback_type": ["food_entry", "wellness_log", "general"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"meal_type": ["breakfast", "lunch", "dinner", "snack", "beverage", "other"],"membership_freeze_status": ["requested", "approved", "active", "ended", "rejected", "cancelled"],"membership_source": ["manual_admin", "online_purchase", "renewal", "upgrade"],"membership_status": ["pending_payment", "active", "grace", "frozen", "expired", "cancelled"],"notification_channel": ["in_app", "push"],"notification_priority": ["standard", "promotional", "critical_security"],"notification_status": ["queued", "sent", "failed", "read"],"payment_method": ["online_gateway", "cash", "bank_transfer", "upi_manual", "card_pos", "other_manual"],"payment_order_purpose": ["new_membership", "renewal", "upgrade_proration", "auto_renewal", "event_registration"],"payment_order_status": ["created", "pending", "paid", "failed", "expired", "cancelled"],"payment_status": ["captured", "failed"],"point_entry_type": ["earn", "redeem", "expire", "adjustment", "reversal"],"profile_status": ["invited", "active", "suspended", "pending_deletion", "deleted"],"record_status": ["active", "inactive", "archived"],"redemption_status": ["requested", "approved", "fulfilled", "cancelled_reversed"],"reward_type": ["merchandise", "discount_coupon", "complimentary_session", "event_benefit"],"session_status": ["draft", "published", "cancelled", "completed"],"tax_document_type": ["payment_receipt", "tax_invoice"],"transfer_status": ["requested", "source_reviewed", "destination_accepted", "approved", "completed", "rejected", "cancelled"],"upload_status": ["pending_upload", "uploaded", "validated", "rejected", "deleted"],"webhook_processing_status": ["received", "processed", "ignored_duplicate", "failed", "invalid_signature"],"wellness_checkin_status": ["thriving", "steady", "tired", "stressed", "low_energy", "unwell"]
+            "adjustment_request_status": ["pending", "approved", "rejected"],"app_role": ["customer", "coach", "branch_admin", "org_admin", "org_owner"],"audit_log_category": ["operational", "security", "auth", "ownership", "system"],"booking_status": ["booked", "waitlisted", "offered", "offer_expired", "cancelled", "attended", "no_show"],"cancellation_request_status": ["pending", "approved", "rejected"],"content_status": ["draft", "published", "archived"],"deletion_request_status": ["requested", "in_review", "legal_hold", "verified_pending_purge", "completed", "cancelled"],"difficulty_level": ["beginner", "intermediate", "advanced"],"event_registration_status": ["pending_payment", "registered", "waitlisted", "cancellation_requested", "cancelled", "checked_in", "completed"],"event_status": ["draft", "published", "cancelled", "completed"],"event_type": ["event", "marathon", "workshop", "other"],"exercise_category": ["exercise", "yoga", "mobility", "breathing", "other"],"export_format": ["csv", "pdf", "json"],"export_status": ["queued", "ready", "expired", "failed"],"feedback_type": ["food_entry", "wellness_log", "general"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"meal_type": ["breakfast", "lunch", "dinner", "snack", "beverage", "other"],"membership_freeze_status": ["requested", "approved", "active", "ended", "rejected", "cancelled"],"membership_source": ["manual_admin", "online_purchase", "renewal", "upgrade"],"membership_status": ["pending_payment", "active", "grace", "frozen", "expired", "cancelled"],"notification_channel": ["in_app", "push"],"notification_priority": ["standard", "promotional", "critical_security"],"notification_status": ["queued", "sent", "failed", "read"],"payment_method": ["online_gateway", "cash", "bank_transfer", "upi_manual", "card_pos", "other_manual"],"payment_order_purpose": ["new_membership", "renewal", "upgrade_proration", "auto_renewal", "event_registration"],"payment_order_status": ["created", "pending", "paid", "failed", "expired", "cancelled"],"payment_status": ["captured", "failed"],"point_entry_type": ["earn", "redeem", "expire", "adjustment", "reversal"],"profile_status": ["invited", "active", "suspended", "pending_deletion", "deleted"],"record_status": ["active", "inactive", "archived"],"redemption_status": ["requested", "approved", "fulfilled", "cancelled_reversed"],"retention_data_category": ["food_gallery_photos", "pending_uploads", "exports_private_files", "operational_personal_data", "security_access_logs", "gst_accounting_records", "backups_post_deletion"],"reward_type": ["merchandise", "discount_coupon", "complimentary_session", "event_benefit"],"session_status": ["draft", "published", "cancelled", "completed"],"tax_document_type": ["payment_receipt", "tax_invoice"],"transfer_status": ["requested", "source_reviewed", "destination_accepted", "approved", "completed", "rejected", "cancelled"],"upload_status": ["pending_upload", "uploaded", "validated", "rejected", "deleted"],"webhook_processing_status": ["received", "processed", "ignored_duplicate", "failed", "invalid_signature"],"wellness_checkin_status": ["thriving", "steady", "tired", "stressed", "low_energy", "unwell"]
           }
         }
 } as const

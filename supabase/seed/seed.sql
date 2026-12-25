@@ -714,3 +714,49 @@ VALUES (
   '00000000-0000-4000-8000-000000001004'
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- =============================================================================
+-- M6 Synthetic Seed: Privacy notices & category-specific retention defaults
+-- (OD-14 proposed — pending counsel/CA review pre-launch)
+-- =============================================================================
+INSERT INTO public.privacy_notice_versions (
+  id, organization_id, notice_code, version_label, language_code,
+  title, summary, is_active, created_by
+)
+VALUES
+  (
+    '00000000-0000-4000-8000-00000000c101',
+    '00000000-0000-4000-8000-000000000001',
+    'dpdp_master',
+    'v1.0-draft',
+    'en',
+    'PARIVARTAN Privacy Notice (Draft)',
+    'Initial DPDP Act 2023 / Rules 2025 draft privacy notice for 18+ members. Pending counsel review.',
+    true,
+    '00000000-0000-4000-8000-000000001001'
+  ),
+  (
+    '00000000-0000-4000-8000-00000000c102',
+    '00000000-0000-4000-8000-000000000001',
+    'dpdp_master',
+    'v1.0-draft',
+    'hi',
+    'परिवर्तन गोपनीयता सूचना (प्रारूप)',
+    '18+ सदस्यों के लिए प्रारंभिक DPDP अधिनियम 2023 गोपनीयता सूचना। कानूनी समीक्षा लंबित।',
+    true,
+    '00000000-0000-4000-8000-000000001001'
+  )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.data_retention_policies (
+  organization_id, data_category, retention_days, description, requires_legal_ca_review, updated_by
+)
+VALUES
+  ('00000000-0000-4000-8000-000000000001', 'food_gallery_photos', 90, 'Private Food Gallery images auto-purge after 90 days (OD-09).', false, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-000000000001', 'pending_uploads', 1, 'Abandoned pending upload metadata cleaned after 24 hours.', false, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-000000000001', 'exports_private_files', 1, 'Generated private exports purged shortly after expiry (15m signed URLs).', false, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-000000000001', 'operational_personal_data', NULL, 'Retained until purpose ends or valid deletion request is fulfilled.', true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-000000000001', 'security_access_logs', 365, 'Minimum 1-year retention where required (counsel/CERT-In review).', true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-000000000001', 'gst_accounting_records', 2190, 'Provisional CGST Section 36 statutory window (CA sign-off required).', true, '00000000-0000-4000-8000-000000001001'),
+  ('00000000-0000-4000-8000-000000000001', 'backups_post_deletion', 90, 'Maximum 90-day backup expiry post-deletion unless legally held.', true, '00000000-0000-4000-8000-000000001001')
+ON CONFLICT (organization_id, data_category) DO NOTHING;

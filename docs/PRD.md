@@ -134,14 +134,13 @@ Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
 - **Quiet hours & priority:** Default **21:00–08:00** in user's local timezone (customizable). Non-urgent pushes deferred during quiet hours; `critical_security` notifications bypass quiet hours. Deduplication keys prevent repeat sends.
 - **Preferences & permissions:** Customer toggles for promotional, session/event reminders, wellness reminders, challenge/reward notifications, and quiet hours. Transparent permission prompt; in-app inbox always remains active when push is disabled.
 
-### 4.11 Business Analytics
-- Role- and branch-scoped analytics on the Web Admin Dashboard:
-  - Active/expired/renewed memberships and churn trends.
-  - Verified revenue and payment methods (NO refund workflow — `OD-03`).
-  - Club session capacity utilization & attendance.
-  - Event/marathon registrations and participation.
-  - Wellness/food gallery engagement aggregates (privacy-preserving; no exposure of raw private photos in analytics).
-- Exact KPIs and export formats finalized in `OD-18`.
+### 4.11 Business Analytics & Exports (`OD-18` — resolved with Option A1 & Option B1)
+- Role- and branch-scoped **management cash-collection & operational analytics** (explicitly **not** statutory accounting revenue; GST/tax amounts reported separately; pending payments excluded from collections):
+  - **Memberships:** active, grace, frozen *(reported separately from active)*, expired, new, renewals, and renewal rate.
+  - **Collections (Option A1 — `OD-03` preserved):** gross captured payments, **completed refunds = `₹0.00` labeled `"N/A — Strict NO-Refund Policy"`**, **`net_collections = gross_collections`**, membership vs event split, manual/offline vs online split, pending & failed reported separately. Zero `refunds` table or refund workflow exists.
+  - **Engagement (Option B1 — challenges deferred):** confirmed session bookings, verified attendance & attendance rate, confirmed event registrations, verified event participation, points issued/redeemed, successful redemptions. **Verified challenge completions** derive strictly from `point_ledger` rows linked to `reward_rules.action_code = 'challenge_completed'`; **challenge enrolments** display `"N/A — Module Deferred"` (never inferred from points or rules; zero `challenges`/`challenge_enrolments` tables in M6.1).
+- **Export permissions:** `branch_admin` = own-branch CSV; `org_admin`/`org_owner` = org-wide CSV + PDF; `coach` = assigned-customer operational views only (no bulk export); `customer` = personal history/activity export only.
+- All exports generated server-side, audited, served via short-lived signed URLs, excluding Food Gallery photos and private wellness notes from routine analytics exports. Full verified SQL formulas & architecture in [M6_IMPLEMENTATION_PLAN.md](M6_IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -159,10 +158,11 @@ Detailed access rules live in [PERMISSIONS.md](PERMISSIONS.md).
 
 Per `docs/PROJECT_RULES.md`:
 - **Brand:** PARIVARTAN
-- **Primary Palette:** Warm orange, Forest green, White, Charcoal (exact hex tokens tracked in `OD-17`).
+- **Provisional Palette Tokens (`OD-17` provisional):** Orange `#E87532`, Forest green `#245B43`, Warm white `#F8F7F2`, Charcoal `#242A26`.
+- **Provisional Localization Target (`OD-17` provisional):** English and Hindi.
 - **Visual Direction:** Premium, minimal, warm, modern, human-centred.
 - **Avoid:** Generic AI-generated interfaces, excessive gradients, unnecessary animations.
-- **Assets:** Use real, approved brand assets wherever available.
+- **Assets:** Official typography and logo remain pending receipt and approval of real brand assets; do not invent official brand identity materials.
 
 ---
 
@@ -212,11 +212,11 @@ All documents reference the exact IDs below. Approval or resolution is required 
 | `OD-11` | Paid events & marathons — Free + paid events (`INR`/`₹` via Razorpay `OD-01`), admin-configurable categories, optional event-unique bib numbers, configurable capacity, no duplicate registrations, **48h** self-cancellation cutoff (later requires organizer approval), organizer cancellation notifies all registered participants, fees & cancellation terms shown pre-payment, server-side verification only. **Strict NO-Refund Policy applies (`OD-03` Option A confirmed).** | Events & Marathons | **Resolved** |
 | `OD-12` | Session booking policies — FIFO waitlist auto-promotion (**2-hour** offer acceptance window), **6-hour** cancellation cutoff, max **3 upcoming confirmed bookings** per customer, active membership required (`grace` blocked), no duplicate bookings, eligibility revalidated on confirm, atomic DB locking, full audit logging of bookings/cancellations/promotions/admin overrides. | Club Sessions | **Resolved** |
 | `OD-13` | Notification channels & schedules — **FCM push + persistent in-app centre** in M5 (SMS/WhatsApp/email deferred behind adapter seam). Schedules: sessions (`24h`/`2h`), events (`24h`), expiry (`7d`/`3d`/`0d`), challenge (`24h`), waitlist/coach feedback/reward (`immediate`). Quiet hours default **21:00–08:00** local (customizable); non-urgent deferred; `critical_security` bypasses quiet hours. Duplicate prevention, preferences, transparent push prompt. | Notifications | **Resolved** |
-| `OD-14` | Legal/compliance & data retention (applicable privacy law e.g. DPDP Act India, retention windows for audit/payments/deleted accounts, age eligibility) | Security & Account Deletion | Open |
+| `OD-14` | Legal/compliance, DPDP & data retention — India **DPDP Act, 2023 & DPDP Rules, 2025** (+ IT/cybersecurity/GST/CGST §36 considerations). **18+ age eligibility** during onboarding (no unnecessary ID documents; minor access out of scope). **Account deletion:** immediate deactivation/session revocation + activity block → **7-day** verification & legal-hold review → **30-day** PII deletion/anonymization (storage/indexes/caches/processors) → minimum statutory records retained decoupled from deleted profile; backups expire max **90 days** unless legally held. **Configurable category retention:** Food Gallery 90d, operational PII until purpose ends/deletion, security/access logs ≥1y where required, GST/accounting statutory window (incl. CGST §36 where applicable), backups ≤90d. *Proposed product policies — require Indian privacy counsel & CA sign-off pre-launch.* | Security, Privacy & Account Deletion | **Proposed (counsel/CA review)** |
 | `OD-15` | Mobile offline capabilities — **Encrypted local wellness queue** scoped to authenticated user (wiped on logout). **Offline-supported:** history view, water intake, activity, sleep, habits, check-ins. **Online-only:** Food Gallery uploads, coach feedback, memberships/payments, session bookings, account/permission changes. Auto-sync on reconnect, visible `pending`/`synced`/`failed` states, client-generated UUIDs, preserved timestamps, explicit conflict resolution. | Mobile App | **Resolved** |
-| `OD-16` | Hosting platform, Supabase region, and environment topology (e.g., Vercel vs Docker; Supabase Cloud region) | Deployment & Infra | Open |
-| `OD-17` | Official brand assets, exact color hex tokens, typography, and localization languages | Design System | Open |
-| `OD-18` | Business analytics KPI definitions, reconciliation reports, and export formats | Analytics | Open |
+| `OD-16` | Hosting platform, region & ownership — **Supabase Cloud, Vercel, Firebase Cloud Messaging, GitHub**; separate `dev`/`staging`/`production`; prefer supported **India region** for production (verify provider availability, contractual terms & cross-border transfer requirements before final selection); all production accounts & billing owned by **PARIVARTAN**. | Deployment & Infra | **Provisional** |
+| `OD-17` | Brand tokens & localization — Provisional hex tokens (`#E87532` Orange, `#245B43` Forest green, `#F8F7F2` Warm white, `#242A26` Charcoal); target languages **English & Hindi**. Official typography & logo pending approved brand assets. | Design System & i18n | **Provisional** |
+| `OD-18` | Business analytics KPIs & exports — Management cash-collection & operational KPIs (membership active/grace/frozen-separate/expired/new/renewals/rate; collections gross/split/pending/failed with GST separate; **Option A1:** strict NO-refund preserved, `completed_refunds = ₹0.00` labeled `"N/A — Strict NO-Refund Policy"`, `net_collections = gross_collections`; **Option B1:** challenge CRUD deferred, verified completions strictly from `point_ledger` `challenge_completed`, enrolments `"N/A — Module Deferred"`). Exports: `branch_admin` own-branch CSV; `org_admin`/`org_owner` org CSV+PDF; `coach` no bulk export; `customer` self history only. Server-side, audited, short-lived URLs, zero Food Gallery/private wellness notes. | Analytics & Exports | **Resolved (Option A1 / B1)** |
 
 ---
 
