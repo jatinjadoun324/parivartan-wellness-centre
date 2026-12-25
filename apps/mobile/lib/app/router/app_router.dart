@@ -13,7 +13,10 @@ import '../../features/events/presentation/events_screen.dart';
 import '../../features/exercise_library/presentation/content_libraries_screen.dart';
 import '../../features/food_gallery/presentation/food_gallery_screen.dart';
 import '../../features/memberships/presentation/memberships_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/profile/presentation/branch_transfer_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/rewards/presentation/rewards_screen.dart';
 import '../../features/sessions/presentation/sessions_screen.dart';
 import '../../features/wellness_tracker/presentation/wellness_tracker_screen.dart';
 
@@ -30,6 +33,9 @@ abstract final class AppRoutes {
   static const String foodGallery = '/food-gallery';
   static const String sessions = '/sessions';
   static const String events = '/events';
+  static const String rewards = '/rewards';
+  static const String notifications = '/notifications';
+  static const String branchTransfer = '/branch-transfer';
   static const String content = '/content';
   static const String coachCustomerWellness =
       '/coach/customer/:customerId/wellness';
@@ -70,11 +76,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       if (location == AppRoutes.profile ||
           location == AppRoutes.content ||
+          location == AppRoutes.notifications ||
           (location == AppRoutes.memberships && snapshot.hasCustomerRole) ||
           (location == AppRoutes.wellness && snapshot.hasCustomerRole) ||
           (location == AppRoutes.foodGallery && snapshot.hasCustomerRole) ||
           (location == AppRoutes.sessions && snapshot.hasCustomerRole) ||
           (location == AppRoutes.events && snapshot.hasCustomerRole) ||
+          (location == AppRoutes.rewards && snapshot.hasCustomerRole) ||
+          (location == AppRoutes.branchTransfer && snapshot.hasCustomerRole) ||
           (location.startsWith('/coach/customer/') && snapshot.hasCoachRole)) {
         return null;
       }
@@ -148,6 +157,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.events,
         name: 'events',
         builder: (context, state) => const EventsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.rewards,
+        name: 'rewards',
+        builder: (context, state) => const RewardsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.notifications,
+        name: 'notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.branchTransfer,
+        name: 'branchTransfer',
+        builder: (context, state) => const BranchTransferScreen(),
       ),
       GoRoute(
         path: AppRoutes.content,

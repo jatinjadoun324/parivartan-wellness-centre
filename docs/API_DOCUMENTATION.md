@@ -195,9 +195,16 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 - **Auth:** `branch_admin` (own branch, `aal2` — `OD-04`, `OD-06`), `org_admin` / `org_owner` (`aal2`).
 - **Purpose:** Assigns or reassigns a customer to a coach **within the same `(organization_id, branch_id)`**, deactivates previous assignment if reassigning, and writes `audit_logs`.
 
-#### `POST /branch-transfer-process`
-- **Auth:** `org_admin` / `org_owner` (`aal2`; `branch_admin` permissions pending `OD-05`).
-- **Purpose:** Executes approved customer branch transfer atomically: updates `profiles.home_branch_id`, updates active `customer` role assignment, closes old coach assignment (per `OD-05`), marks `branch_transfers.status = 'completed'`, preserves historical financial branch IDs, writes `audit_logs`, and notifies user.
+#### `POST /branch-transfer-process` *(Multi-Step Workflow — `OD-05`)*
+- **Auth:** Customer / source `branch_admin` (`request`); source `branch_admin` (`source_review`); destination `branch_admin` (`destination_accept`); `org_admin` (`final_approve`); `org_owner` (`override`, logged under `ownership`). All admin steps require `aal2`.
+- **Execution on `effective_at`:** Atomically updates `profiles.home_branch_id`, updates active `customer` role assignment, ends old `coach_customer_assignments` (preserving history & immediately cutting old coach access), marks `branch_transfers.status = 'completed'`, **never** rewrites historical branch attribution or financial rows, writes `audit_logs`, and queues notification.
+
+#### `POST /rewards-redeem` & `POST /rewards-adjustment` *(OD-10)*
+- **`POST /rewards-redeem`:** Authenticated customer atomically locks `profiles`, verifies non-expired available balance ≥ `points_cost` and catalog stock, inserts negative `point_ledger` entry (`redeem`), and creates `reward_redemptions` row. Fulfillment failure triggers `reversal` ledger credit.
+- **`POST /rewards-adjustment`:** `branch_admin` (`aal2`) submits request w/ mandatory reason; `org_admin` (`aal2`) approves within configurable org limit; `org_owner` (`aal2`) approves exceptional requests (`ownership` audit).
+
+#### `POST /rewards-expiry-job` *(Scheduled / Cron-Only — `OD-10`)*
+- **Auth:** `CRON_SHARED_SECRET`. Expires unredeemed positive earn lots older than **12 months** via idempotent `expire` ledger debits (never deletes/edits history).
 
 #### `POST /account-deletion-request`
 - **Auth:** Authenticated user (self).
@@ -207,9 +214,12 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 - **Auth:** `org_owner` / `org_admin` (`aal2`) or scheduled system job after grace window.
 - **Purpose:** Purges private storage objects, removes/anonymizes personal data per `OD-14`, retains anonymized financial/audit ledger records, disables/deletes `auth.users`, logs anonymized completion record.
 
+#### `POST /notifications-schedule-job` *(Scheduled / Cron-Only — `OD-13`)*
+- **Auth:** `CRON_SHARED_SECRET`. Generates deduplicated (`dedupe_key`) scheduled reminders: sessions (`24h`/`2h`), events (`24h`), membership expiry (`7d`/`3d`/`0d`), and challenge deadlines (`24h`). Respects user preferences & quiet hours (`21:00–08:00` local default).
+
 #### `POST /notifications-dispatch` *(Internal / Scheduled + Admin Broadcast)*
 - **Auth:** Cron/internal secret for queue processing; `branch_admin`+ (`aal2`) for targeted branch/org broadcasts.
-- **Purpose:** Resolves active FCM `device_tokens` respecting `notification_preferences`, sends via FCM HTTP v1 API with generic privacy-safe lock-screen copy, logs `notification_deliveries`, and deactivates invalid/expired tokens.
+- **Purpose:** Resolves active FCM `device_tokens` respecting `notification_preferences` & quiet hours (`critical_security` bypasses quiet hours), sends via FCM HTTP v1 API with generic privacy-safe lock-screen copy, logs `notification_deliveries`, retries transient failures with backoff, and deactivates invalid/expired tokens. *(SMS/WhatsApp/email deferred behind adapter interface.)*
 
 ---
 

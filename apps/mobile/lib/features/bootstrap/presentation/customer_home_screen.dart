@@ -87,6 +87,24 @@ class CustomerHomeScreen extends ConsumerWidget {
               label: const Text('My Membership & Receipts'),
             ),
             const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.rewards),
+              icon: const Icon(Icons.stars_outlined),
+              label: const Text('Rewards & Participation Points'),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.notifications),
+              icon: const Icon(Icons.notifications_outlined),
+              label: const Text('Notifications & Quiet Hours'),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.branchTransfer),
+              icon: const Icon(Icons.swap_horiz_outlined),
+              label: const Text('Request Branch Transfer'),
+            ),
+            const SizedBox(height: 12),
             const ParivartanInfoCard(
               eyebrow: 'Privacy First',
               title: 'Protected Wellness Data',

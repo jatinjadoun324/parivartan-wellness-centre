@@ -58,7 +58,8 @@
 | **Coach–Customer Assignments** — Read | Self (my active coach) | Assigned (active only) | Own Branch (active + full history) | All (Org, active + history) | All (Org, active + history) |
 | **Coach–Customer Assignments** — Assign / Reassign | — | — | **Own Branch** via EF (`OD-04`, `OD-06`; 1 active coach/customer, history preserved) | All (Org) via EF | All (Org) via EF |
 | **Branch Transfers** — Request | Self (`OD-05`) | — | Own Branch (source) | All (Org) | All (Org) |
-| **Branch Transfers** — Approve & Execute | — | — | TBD (`OD-05`, default —) | All (Org) via EF | All (Org) via EF |
+| **Branch Transfers** — Source Review / Dest Accept | — | — | Source review (from) / Dest accept (to) | All (Org) | All (Org) |
+| **Branch Transfers** — Final Approve / Execute | — | — | — | All (Org) via EF (`OD-05`) | All (Org) via EF (incl. exceptional override, `ownership` audit) |
 | **Tax / GST Settings** — Read | — | — | Own org (read-only flags) | All (Org, read-only) | All (Org) |
 | **Tax / GST Settings** — Update (`OD-01`) | — | — | — | — | All (Org) via EF (`ownership` audit) |
 | **Membership Plans** — Read | Active (Org + Own Branch) | Active (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
@@ -97,10 +98,11 @@
 | **Exercise & Yoga Library** — Create / Publish | — | — | Own Branch (`OD-06`) | All (Org) | All (Org) |
 | **Healthy Recipes** — Read | Published (Org + Own Branch) | Published (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
 | **Healthy Recipes** — Create / Publish | — | — | Own Branch (`OD-06`) | All (Org) | All (Org) |
-| **Reward Rules** — Read | Active (Org + Own Branch) | Active (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
-| **Reward Rules** — Manage | — | — | TBD (`OD-10`, default —) | All (Org) | All (Org) |
+| **Reward Rules & Catalog** — Read | Active (Org + Own Branch) | Active (Org + Own Branch) | Org + Own Branch | All (Org) | All (Org) |
+| **Reward Rules & Catalog** — Manage | — | — | — | All (Org) | All (Org) |
 | **Point Ledger** — Read | Self | Assigned (optional; `OD-04`) | Own Branch | All (Org) | All (Org) |
-| **Point Ledger** — Adjust / Award | — | — | TBD (`OD-10`, default —) | All (Org) via EF | All (Org) via EF |
+| **Point Redemptions** — Request / Fulfill / Reverse | Self via RPC (`OD-10`: non-negative, non-cash) | — | Fulfill/cancel own branch | Fulfill/reverse all (Org) | Fulfill/reverse all (Org) |
+| **Point Manual Adjustments** — Request / Approve | — | — | Request own branch w/ mandatory reason | Approve within org limit via EF | Approve exceptional via EF (`ownership` audit) |
 | **Notifications** — Read / Mark Read | Self | Self | Self | Self | Self |
 | **Notifications** — Broadcast / Announcements | — | — | **Own Branch** via EF (`OD-06`) | All (Org) via EF | All (Org) via EF |
 | **Device Tokens & Preferences** | Self | Self | Self | Self | Self |
