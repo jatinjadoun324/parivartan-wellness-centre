@@ -105,6 +105,12 @@ class CustomerHomeScreen extends ConsumerWidget {
               label: const Text('Request Branch Transfer'),
             ),
             const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () => context.push(AppRoutes.privacy),
+              icon: const Icon(Icons.privacy_tip_outlined),
+              label: const Text('Privacy, Export & Account Deletion'),
+            ),
+            const SizedBox(height: 12),
             const ParivartanInfoCard(
               eyebrow: 'Privacy First',
               title: 'Protected Wellness Data',

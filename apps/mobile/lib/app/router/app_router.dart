@@ -14,6 +14,7 @@ import '../../features/exercise_library/presentation/content_libraries_screen.da
 import '../../features/food_gallery/presentation/food_gallery_screen.dart';
 import '../../features/memberships/presentation/memberships_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/privacy/presentation/privacy_data_screen.dart';
 import '../../features/profile/presentation/branch_transfer_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/rewards/presentation/rewards_screen.dart';
@@ -35,6 +36,7 @@ abstract final class AppRoutes {
   static const String events = '/events';
   static const String rewards = '/rewards';
   static const String notifications = '/notifications';
+  static const String privacy = '/privacy';
   static const String branchTransfer = '/branch-transfer';
   static const String content = '/content';
   static const String coachCustomerWellness =
@@ -77,6 +79,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (location == AppRoutes.profile ||
           location == AppRoutes.content ||
           location == AppRoutes.notifications ||
+          location == AppRoutes.privacy ||
           (location == AppRoutes.memberships && snapshot.hasCustomerRole) ||
           (location == AppRoutes.wellness && snapshot.hasCustomerRole) ||
           (location == AppRoutes.foodGallery && snapshot.hasCustomerRole) ||
@@ -167,6 +170,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.notifications,
         name: 'notifications',
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.privacy,
+        name: 'privacy',
+        builder: (context, state) => const PrivacyDataScreen(),
       ),
       GoRoute(
         path: AppRoutes.branchTransfer,
