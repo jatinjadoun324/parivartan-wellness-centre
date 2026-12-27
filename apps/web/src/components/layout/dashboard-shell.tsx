@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowRightLeft,
   Award,
+  BarChart3,
   Bell,
   BookOpen,
   Building2,
@@ -13,12 +14,15 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  Database,
+  Download,
   LayoutDashboard,
   MailPlus,
   Menu,
   ReceiptIndianRupee,
   Settings,
   Shield,
+  ShieldAlert,
   Tag,
   Users,
   X,
@@ -30,6 +34,8 @@ export interface NavItem {
   href: string;
   icon:
     | "overview"
+    | "analytics"
+    | "exports"
     | "branches"
     | "members"
     | "invitations"
@@ -43,12 +49,16 @@ export interface NavItem {
     | "rewards"
     | "notifications"
     | "content"
+    | "privacy"
+    | "retention"
     | "tax"
     | "audit";
 }
 
 export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
   { label: "Overview", href: "/overview", icon: "overview" },
+  { label: "Analytics", href: "/analytics", icon: "analytics" },
+  { label: "Exports", href: "/exports", icon: "exports" },
   { label: "Branches", href: "/branches", icon: "branches" },
   { label: "Members & Coaches", href: "/members", icon: "members" },
   { label: "Invitations", href: "/invitations", icon: "invitations" },
@@ -62,6 +72,8 @@ export const DEFAULT_ADMIN_NAV: readonly NavItem[] = [
   { label: "Rewards", href: "/rewards", icon: "rewards" },
   { label: "Notifications", href: "/notifications", icon: "notifications" },
   { label: "Content Library", href: "/content", icon: "content" },
+  { label: "Privacy Requests", href: "/privacy-requests", icon: "privacy" },
+  { label: "Retention Settings", href: "/retention-settings", icon: "retention" },
   { label: "Tax & GST Settings", href: "/tax-settings", icon: "tax" },
   { label: "Audit Logs", href: "/audit-logs", icon: "audit" },
 ] as const;
@@ -70,6 +82,10 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
   switch (name) {
     case "overview":
       return <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "analytics":
+      return <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "exports":
+      return <Download className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "branches":
       return <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "members":
@@ -96,6 +112,10 @@ function NavIcon({ name }: { name: NavItem["icon"] }) {
       return <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "content":
       return <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "privacy":
+      return <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    case "retention":
+      return <Database className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "tax":
       return <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "audit":

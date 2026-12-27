@@ -221,6 +221,14 @@ All RPCs validate `auth.uid()`, organization, branch scope, and business precond
 - **Auth:** Cron/internal secret for queue processing; `branch_admin`+ (`aal2`) for targeted branch/org broadcasts.
 - **Purpose:** Resolves active FCM `device_tokens` respecting `notification_preferences` & quiet hours (`critical_security` bypasses quiet hours), sends via FCM HTTP v1 API with generic privacy-safe lock-screen copy, logs `notification_deliveries`, retries transient failures with backoff, and deactivates invalid/expired tokens. *(SMS/WhatsApp/email deferred behind adapter interface.)*
 
+### 3.8 M6 Compliance, Deletion & Analytics Exports *(Planned — pending approval of [M6_IMPLEMENTATION_PLAN.md](M6_IMPLEMENTATION_PLAN.md))*
+- `POST /account-deletion-request` — Customer (`authenticated`): immediate deactivation, session revocation, activity freeze, 7-day verification SLA.
+- `POST /account-deletion-review` — `org_admin`/`org_owner` (`aal2`): verify request & record legal hold(s) if statutorily required.
+- `POST /account-deletion-execute` — Cron/internal or `org_owner` (`aal2`): ≤30-day PII purge/anonymization, storage purge, minimum statutory record decoupling.
+- `POST /retention-purge-job` — Cron-only (`CRON_SHARED_SECRET`): enforces configurable `data_retention_policies` per category (never touching legally held records).
+- `POST /data-export-create` — `customer` (self only), `branch_admin` (own-branch CSV), `org_admin`/`org_owner` (org CSV/PDF); `coach` denied bulk export. Server-side generation to `exports-private`, 15-min signed URL, audited in `audit_logs` & `data_export_jobs`.
+- `GET /data-export-download` — Verifies caller ownership/scope & TTL, returns short-lived signed URL for `exports-private`.
+
 ---
 
 ## 4. Direct PostgREST Resource Patterns

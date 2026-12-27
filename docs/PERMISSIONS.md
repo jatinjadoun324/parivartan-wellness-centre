@@ -124,7 +124,7 @@
 | `avatars-private` | Upload/View Self (via EF) | View Self + Assigned | View Own Branch | View All (Org) | View All (Org) |
 | `content-media-private` | Read Published (signed URL) | Read Published | Upload/Read Own Branch (`OD-06`) | Full (Org) | Full (Org) |
 | `receipts-private` | Read Self (signed URL) | — | Read Own Branch (signed URL) | Read All (Org) | Read All (Org) |
-| `exports-private` | Self GDPR/data export only | — | Own Branch permitted exports | Permitted Org exports | Permitted Org exports |
+| `exports-private` | Self personal activity/history export only (signed URL) | — (no bulk export) | Own Branch CSV exports only (`OD-18`, audited) | Org CSV & PDF exports (`OD-18`, audited) | Org CSV & PDF exports (`OD-18`, audited) |
 
 > Direct public object access is **disabled** on all buckets (`public = false`). Signed URLs are generated server-side after verifying relational permissions.
 

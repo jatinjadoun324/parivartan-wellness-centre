@@ -111,5 +111,11 @@ jobs:
             supabase/functions/branch-transfer-process/index.ts \
             supabase/functions/rewards-expiry-job/index.ts \
             supabase/functions/notifications-schedule-job/index.ts \
-            supabase/functions/notifications-dispatch/index.ts
-          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts supabase/functions/_shared/m3_media_test.ts supabase/functions/_shared/m4_events_waitlist_test.ts supabase/functions/_shared/m5_transfers_rewards_notifications_test.ts
+            supabase/functions/notifications-dispatch/index.ts \
+            supabase/functions/account-deletion-request/index.ts \
+            supabase/functions/account-deletion-review/index.ts \
+            supabase/functions/account-deletion-execute/index.ts \
+            supabase/functions/retention-purge-job/index.ts \
+            supabase/functions/data-export-create/index.ts \
+            supabase/functions/data-export-download/index.ts
+          deno test supabase/functions/_shared/auth_test.ts supabase/functions/_shared/m2_billing_test.ts supabase/functions/_shared/m3_media_test.ts supabase/functions/_shared/m4_events_waitlist_test.ts supabase/functions/_shared/m5_transfers_rewards_notifications_test.ts supabase/functions/_shared/m6_privacy_exports_test.ts

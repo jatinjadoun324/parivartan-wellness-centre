@@ -751,13 +751,15 @@ Keep security helper functions in a **non-exposed** schema (`app_private`) with 
 
 ---
 
-## 6. Analytics Views (Read-Only, Role/Branch-Scoped)
+## 6. Analytics Views (Read-Only, Role/Branch-Scoped — `OD-18` Option A1 / B1)
 
-Analytics should be computed through `SECURITY INVOKER` views (PostgreSQL 15+ `security_invoker = true`) or strictly guarded RPCs so RLS automatically scopes results:
-- `analytics_branch_membership_summary`: active, expiring (7/30d), expired, renewed counts per branch.
-- `analytics_revenue_daily`: gross captured payments split by `method`, `branch_id`, and `currency` (NO refund policy — `OD-03`).
-- `analytics_session_attendance`: booked, waitlisted, attended, no-show, utilization % per session/branch.
-- `analytics_event_participation`: registered, checked-in, completed per event & customer branch.
+Analytics are computed through `SECURITY INVOKER` views (`security_invoker = true`) or strictly guarded RPCs so PostgreSQL RLS automatically scopes results. All collection metrics are explicitly **management cash-collection metrics**, never statutory accounting revenue; GST/tax (`tax_minor`) remains separated from `subtotal_minor` / `amount_minor`, and pending `payment_orders` are excluded from collections.
+
+- `analytics_branch_membership_summary`: active (`status = 'active' AND now() >= starts_at AND now() < ends_at`), grace, frozen *(separate from active)*, expired, new, renewals, and renewal rate per branch. *(Uses `starts_at` / `membership_status_history` — no `activated_at` column on `memberships`.)*
+- `analytics_collections_daily`: `payments.amount_minor`, `subtotal_minor`, `tax_minor`, grouped by `verified_at::date`, `method`, membership vs event (`membership_id IS NOT NULL` vs `event_registration_id IS NOT NULL`), plus separate pending `payment_orders` & failed `payments`. **Option A1:** zero `refunds` table; `completed_refunds_minor = 0` (`"N/A — Strict NO-Refund Policy"`) and `net_collections_minor = gross_collections_minor`.
+- `analytics_session_attendance`: confirmed bookings (`booked`, `attended`, `no_show`), verified attendance (`attended`), attendance rate, waitlisted, no-show, utilization % per session/branch (cancelled excluded).
+- `analytics_event_participation`: confirmed registrations (`registered`, `checked_in`, `completed`), checked-in/verified participation per event & customer branch (unconfirmed/failed/cancelled excluded).
+- `analytics_rewards_summary`: points issued (`earn`), points redeemed (`redeem`), reversals, successful redemptions (`approved`, `fulfilled`), and **Option B1** verified challenge completions strictly from `point_ledger` JOIN `reward_rules` (`action_code = 'challenge_completed'`). Challenge enrolments = `"N/A — Module Deferred"` (no `challenges` / `challenge_enrolments` tables in M6.1).
 - `customer_point_balances`: derived sum of `point_ledger.points_delta` per customer.
 
 Materialized views (if needed later for scale) must NEVER be exposed directly via PostgREST without a branch/role-checking wrapper RPC.

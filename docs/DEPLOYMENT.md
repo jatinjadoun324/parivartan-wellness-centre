@@ -1,12 +1,12 @@
 # PARIVARTAN — Deployment, Environments & Operations Guide
 
-> **Status:** Draft v1.0 — Exact hosting providers and regions remain open under `OD-16`.
+> **Status:** Draft v1.1 — Provisional `OD-16` stack set (Supabase Cloud, Vercel, FCM, GitHub); final region, vendor contracts, and cross-border terms require pre-production verification.
 
 ---
 
 ## 1. Environment Strategy
 
-Maintain three strictly isolated environments. **Never share databases, storage buckets, Firebase projects, payment keys, or customer data across environments.**
+Maintain three strictly isolated environments. **Never share databases, storage buckets, Firebase projects, payment keys, or customer data across environments.** All production accounts and billing ownership must remain directly under **PARIVARTAN** (never vendor/developer personal accounts).
 
 | Environment | Purpose | Data | Payment Mode |
 |---|---|---|---|
@@ -20,8 +20,8 @@ Maintain three strictly isolated environments. **Never share databases, storage 
 
 | Component | Recommended Target (`OD-16` to confirm) | Notes |
 |---|---|---|
-| **Database, Auth, Storage, Edge Functions** | Supabase Cloud (nearest region to users, e.g. `ap-south-1` if India) or approved self-hosted Supabase | PITR & daily backups enabled in Production |
-| **Web Admin Dashboard (Next.js)** | Vercel / containerized Node host (with HTTPS, custom domain, env scoping) | Zero `service_role` env vars exposed to client |
+| **Database, Auth, Storage, Edge Functions** | Supabase Cloud — prefer supported **India region** (e.g., `ap-south-1`, subject to availability, DPA/contractual terms & cross-border review before launch) | PITR & daily backups enabled in Production; ≤90d backup expiry target (`OD-14`) |
+| **Web Admin Dashboard (Next.js)** | Vercel (HTTPS, custom domain, strict per-environment env scoping; PARIVARTAN-owned team/billing) | Zero `service_role` env vars exposed to client |
 | **Mobile App — Android (primary)** | Google Play Console (Internal → Closed → Production tracks) | Signed via Play App Signing; Android App Bundle (`.aab`) |
 | **Mobile App — iOS (compatible)** | Apple App Store Connect (TestFlight → Production) | Built on macOS/CI runner; APNs key uploaded to Firebase FCM |
 | **Push Notifications** | Firebase Cloud Messaging (HTTP v1 API) | Separate Firebase projects for staging and production |

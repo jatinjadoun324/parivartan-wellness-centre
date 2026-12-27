@@ -138,20 +138,31 @@
 
 ---
 
-## 10. Privacy & Account Deletion Workflow
+## 10. Privacy, DPDP Compliance & Account Deletion Workflow (`OD-14` proposed)
 
-Exact statutory rules (e.g., India's DPDP Act, GDPR) and retention windows are pending legal confirmation in `OD-14`. Architectural design supports:
+Designed for **India's Digital Personal Data Protection Act, 2023** and **DPDP Rules, 2025**, plus applicable IT, cybersecurity, GST, and accounting requirements. **All retention periods, notice wording, and legal-hold rules are proposed product policies requiring sign-off from an Indian privacy lawyer and CA before production launch.**
 
-1. **Consent Capture:** Versioned consent records in `user_consents` (terms, privacy policy, health/wellness tracking, coach access to private food photos).
-2. **Deletion Request (`account-deletion-request`):**
-   - Authenticated user submits request → `account_deletion_requests` (`status = 'requested'`), `profiles.status = 'pending_deletion'`.
-   - Active sessions revoked or restricted; optional grace period (`OD-14`) allows user cancellation before irreversible purge.
-3. **Deletion Execution (`account-deletion-execute`):**
-   - Deletes/purges **personal storage objects** (`food-gallery-private`, `avatars-private`).
-   - Hard-deletes or anonymizes personal wellness logs, food gallery metadata, coach feedback text (per policy), device tokens, and notification inbox.
-   - **Retains legally required financial/tax/audit records** (`payments`, `memberships`, `audit_logs`) linked to a tombstone/anonymized `profiles` record (name/email/phone scrubbed).
-   - Deletes or disables the `auth.users` identity.
-   - Records completion metadata in `account_deletion_requests` and `audit_logs` (containing zero erased PII).
+1. **Age Eligibility (18+):** Initial customer app eligibility is **18+ only**. Onboarding performs an explicit age-eligibility attestation/check without collecting unnecessary identity documents (no Aadhaar/PAN/ID upload for age gating). Users under 18 are blocked from account creation; minor access remains out of scope pending a separately reviewed parental-consent and child-safety architecture.
+2. **Consent & Notice Capture:** Versioned consent records (`user_consents`) + privacy notices covering purpose limitation, data minimization, health/wellness tracking, coach access to private Food Gallery photos, promotional notifications, and withdrawal tracking.
+3. **Configurable Retention Schedule (`data_retention_policies`):** Retention is configured **per data category** (never one flat window for every table):
+   - Food Gallery photographs: **90 days** (`OD-09`).
+   - Operational personal data: until purpose ends or valid deletion fulfillment, subject to legal holds.
+   - Applicable security/access logs: **≥ 1 year** where required.
+   - GST/accounting/payment/tax-invoice records: statutory period (**incl. CGST §36 where applicable**; confirm exact duration & trigger with CA).
+   - Backups: max **90 days** post-deletion via backup lifecycle unless legally held.
+4. **Deletion Request (`account-deletion-request`):**
+   - Customer submits request from mobile app → `account_deletion_requests` (`status = 'requested'`), `profiles.status = 'pending_deletion'`.
+   - **Immediate effect:** account deactivated, active Auth sessions/refresh tokens revoked, device tokens deactivated, and all new bookings, uploads, payments, and normal activity blocked by RLS & RPCs.
+5. **Verification & Legal-Hold Review (≤ 7 days):**
+   - Privacy operations (`org_admin`/`org_owner`, `aal2`) verify identity/request legitimacy and flag any statutory legal hold (`status = 'in_review'` → `'legal_hold'` or `'verified_pending_purge'`).
+6. **Deletion / Anonymization Execution (≤ 30 days via `account-deletion-execute`):**
+   - Purges **personal storage objects** (`food-gallery-private`, `avatars-private`, user-scoped `exports-private`), caches, search indexes (when added), and downstream processor references (e.g., FCM tokens).
+   - Hard-deletes or irreversibly anonymizes non-retained personal wellness logs, food gallery metadata, habits, coach feedback text (per counsel policy), and notifications.
+   - **Minimum statutory retention only:** preserves legally required `payments`, tax invoices, `memberships` financial snapshots, and `audit_logs` linked to a scrubbed tombstone identifier — **never** preserving the full customer profile just to retain financial rows.
+   - Disables/deletes the `auth.users` record and records a minimal non-PII completion entry in `account_deletion_requests` & `audit_logs`.
+   - Residual encrypted backups expire on the documented ≤90-day lifecycle; restore runbooks must re-apply completed deletion tombstones before re-exposing restored data.
+
+Full state diagram, data inventory, and legal uncertainties live in [M6_IMPLEMENTATION_PLAN.md](M6_IMPLEMENTATION_PLAN.md).
 
 ---
 
